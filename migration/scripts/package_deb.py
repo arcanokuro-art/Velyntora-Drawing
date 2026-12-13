@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Package an already-verified Linux x64 Flutter/Rust bundle as a Debian installer."""
+import argparse
+import pathlib
+import shutil
+import subprocess
+import tempfile
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--bundle', type=pathlib.Path, required=True)
+parser.add_argument('--output', type=pathlib.Path, required=True)
+parser.add_argument('--icon', type=pathlib.Path, required=True)
+args = parser.parse_args()
+bundle = args.bundle.resolve()
+output = args.output.resolve()
+icon = args.icon.resolve()
+for name in ('velyntora_drawing', 'lib/libvelyntora_engine.so', 'lib/libflutter_linux_gtk.so', 'lib/libapp.so', 'data/flutter_assets/NOTICES.Z'):
+    if not (bundle / name).is_file():
+        parser.error(f'Incomplete Linux bundle: {name}')
+if not icon.is_file():
+    parser.error('Missing application icon')
+elf = subprocess.check_output(['readelf', '-h', str(bundle / 'velyntora_drawing')], text=True)
+if 'Advanced Micro Devices X86-64' not in elf:
+    parser.error('This Debian package requires the Linux x86-64 bundle')
+output.parent.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
+    root = pathlib.Path(directory)
+    payload = root / 'opt/velyntora-drawing-pruebas'
+    shutil.copytree(bundle, payload)
+    paths = ['DEBIAN', 'usr/bin', 'usr/share/applications', 'usr/share/icons/hicolor/512x512/apps', 'usr/share/doc/velyntora-drawing-pruebas']
+    for path in paths:
+        (root / path).mkdir(parents=True, exist_ok=True)
+    size = sum(p.stat().st_size for p in payload.rglob('*') if p.is_file())
+    (root / 'DEBIAN/control').write_text(f'''Package: velyntora-drawing-pruebas
+Version: 0~rustflutter
+Section: graphics
+Priority: optional
+Architecture: amd64
+Maintainer: Velyntora <zaskar.group@gmail.com>
+Installed-Size: {(size + 1023) // 1024}
+Depends: libc6 (>= 2.34), libgtk-3-0 (>= 3.24), libglib2.0-0 (>= 2.56), libstdc++6 (>= 9), libgcc-s1, libepoxy0, libegl1, libgl1
+Recommends: xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-gnome | xdg-desktop-portal-kde
+Homepage: https://github.com/arcanokuro-art/Velyntora-Drawing
+Description: Velyntora Drawing - prueba de migracion Rust y Flutter
+ Editor de dibujo experimental para pantallas grandes.
+ Incluye lienzo, capas, herramientas basicas, proyectos VLYCORE y PNG.
+ La migracion de todas las funciones del editor original sigue pendiente.
+ Se instala por separado de otras ediciones de Velyntora Drawing.
+''')
+    (root / 'usr/bin/velyntora-drawing-pruebas').write_text('#!/bin/sh\nexec /opt/velyntora-drawing-pruebas/velyntora_drawing "$@"\n')
+    desktop = root / 'usr/share/applications/app.velyntora.velyntora_drawing.desktop'
+    desktop.write_text('''[Desktop Entry]
+Type=Application
+Name=Velyntora Drawing Pruebas
+Comment=Editor de dibujo de pruebas con Rust y Flutter
+Exec=velyntora-drawing-pruebas
+Icon=velyntora-drawing-pruebas
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+StartupNotify=true
+StartupWMClass=app.velyntora.velyntora_drawing
+''')
+    shutil.copy2(icon, root / 'usr/share/icons/hicolor/512x512/apps/velyntora-drawing-pruebas.png')
+    (root / 'usr/share/doc/velyntora-drawing-pruebas/README').write_text('''Velyntora Drawing - Pruebas Rust + Flutter
+
+Abrir desde el menu de aplicaciones: Velyntora Drawing Pruebas.
+Comando: velyntora-drawing-pruebas
+Desinstalar: sudo apt remove velyntora-drawing-pruebas
+
+Esta es la base de migracion experimental; no incluye aun todas las
+herramientas de la aplicacion original. Conserva copias de tus proyectos.
+Los avisos de dependencias se conservan en:
+/opt/velyntora-drawing-pruebas/data/flutter_assets/NOTICES.Z
+
+Fuente y pendientes:
+https://github.com/arcanokuro-art/Velyntora-Drawing/tree/codex/rust-flutter-migration/migration
+''')
+    for path in root.rglob('*'):
+        if path.is_dir():
+            path.chmod(0o755)
+        elif path.is_file():
+            path.chmod(0o644)
+    (root / 'usr/bin/velyntora-drawing-pruebas').chmod(0o755)
+    (payload / 'velyntora_drawing').chmod(0o755)
+    if shutil.which('desktop-file-validate'):
+        subprocess.run(['desktop-file-validate', str(desktop)], check=True)
+    subprocess.run(['dpkg-deb', '--build', '--root-owner-group', '-Zxz', str(root), str(output)], check=True)
+print(output)
