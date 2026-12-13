@@ -129,3 +129,16 @@ fn all_blend_modes_match_original_cpp() {
         assert_eq!(composite(src, dst, opacity, mode), expected, "{line}");
     }
 }
+
+#[test]
+fn flutter_output_premultiplies_without_changing_project_pixels() {
+    let d = project::decode(&legacy(2)).unwrap();
+    let mut rgba = vec![0; 8];
+    d.rgba(&mut rgba);
+    assert_eq!(&rgba[4..], [64, 64, 64, 128]);
+    assert_eq!(project::encode(&d), legacy(2));
+    assert_eq!(
+        velyntora_engine::pixels::premultiplied_rgba(0x80ff0000),
+        [128, 0, 0, 128]
+    );
+}

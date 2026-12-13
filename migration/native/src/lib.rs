@@ -312,7 +312,7 @@ pub unsafe extern "C" fn vly_preview(h: u64, out: *mut u8, width: usize, height:
         let x = (i % width) * d.width / width;
         let y = (i / width) * d.height / height;
         let c = d.pixel(x, y);
-        p.copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, (c >> 24) as u8]);
+        p.copy_from_slice(&crate::pixels::premultiplied_rgba(c));
     }
     d.revision
 }

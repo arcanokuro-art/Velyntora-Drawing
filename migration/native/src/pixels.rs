@@ -184,3 +184,14 @@ pub fn composite(src: u32, dst: u32, opacity: f32, mode: u32) -> u32 {
     }
     out
 }
+
+/// Flutter decodeImageFromPixels consumes premultiplied channels; VLYCORE stores straight ARGB.
+pub fn premultiplied_rgba(color: u32) -> [u8; 4] {
+    let a = color >> 24;
+    [
+        ((((color >> 16) & 255) * a + 127) / 255) as u8,
+        ((((color >> 8) & 255) * a + 127) / 255) as u8,
+        (((color & 255) * a + 127) / 255) as u8,
+        a as u8,
+    ]
+}

@@ -101,7 +101,7 @@ impl Document {
     pub fn rgba(&self, out: &mut [u8]) {
         for (i, p) in out.chunks_exact_mut(4).enumerate() {
             let c = self.pixel(i % self.width, i / self.width);
-            p.copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, (c >> 24) as u8]);
+            p.copy_from_slice(&crate::pixels::premultiplied_rgba(c));
         }
     }
     fn raster(&mut self) -> &mut Pixels {
