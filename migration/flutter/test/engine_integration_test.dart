@@ -116,6 +116,37 @@ void main() {
     }
   });
   test(
+    'exports and retained raster import use the Rust codecs through FFI',
+    () async {
+      final engine = await EngineWorker.start();
+      addTearDown(engine.close);
+      final created = await engine.command({
+        'op': 'new',
+        'width': 32,
+        'height': 24,
+      });
+      final h = created['handle'] as int;
+      for (final kind in [0, 1, 2, 3, 4, 5, 7]) {
+        final encoded = await engine.bytes('export', {
+          'handle': h,
+          'kind': kind,
+        });
+        expect(encoded, isNotEmpty);
+        final reopened = await engine.request('loadImage', {
+          'bytes': TransferableTypedData.fromList([encoded]),
+          'hint': kind == 4 ? 4 : -1,
+        }) as int;
+        final info = await engine.command({'op': 'info', 'handle': reopened});
+        expect(info['width'], 32);
+        expect(info['height'], 24);
+        expect(info['object'], isNotNull);
+        await engine.command({'op': 'close', 'handle': reopened});
+      }
+      final pdf = await engine.bytes('export', {'handle': h, 'kind': 6});
+      expect(pdf.take(8), [37, 80, 68, 70, 45, 49, 46, 52]);
+    },
+  );
+  test(
     'invalid engine request returns a Dart exception instead of crashing',
     () async {
       final engine = await EngineWorker.start();

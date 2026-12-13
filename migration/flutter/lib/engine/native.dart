@@ -108,6 +108,51 @@ class NativeEngine {
     }
   }
 
+  late final _loadImage = library
+      .lookupFunction<
+        Uint64 Function(Pointer<Uint8>, Size, Int32),
+        int Function(Pointer<Uint8>, int, int)
+      >('vly_load_image');
+  late final _export = library
+      .lookupFunction<
+        Size Function(Uint64, Uint32, Pointer<Uint8>, Size),
+        int Function(int, int, Pointer<Uint8>, int)
+      >('vly_export');
+  int loadImage(Uint8List bytes, {int hint = -1}) {
+    final input = calloc<Uint8>(bytes.length);
+    try {
+      input.asTypedList(bytes.length).setAll(0, bytes);
+      final h = _loadImage(input, bytes.length, hint);
+      if (h == 0) {
+        throw StateError(
+          'No se pudo abrir la imagen. Revisa el formato y el límite de 6000 píxeles por lado.',
+        );
+      }
+      _owned.add(h);
+      return h;
+    } finally {
+      calloc.free(input);
+    }
+  }
+
+  Uint8List export(int handle, int kind) {
+    final n = _export(handle, kind, nullptr, 0);
+    if (n == 0 || n > 512 * 1024 * 1024) {
+      throw StateError('No se pudo exportar el documento');
+    }
+    Pointer<Uint8> output = nullptr;
+    try {
+      output = calloc<Uint8>(n);
+      if (_export(handle, kind, output, n) != n) {
+        throw StateError('No se pudo completar la exportación');
+      }
+      return Uint8List.fromList(output.asTypedList(n));
+    } finally {
+      if (output != nullptr) calloc.free(output);
+      command({'op': 'discard_export', 'handle': handle});
+    }
+  }
+
   Map<String, dynamic> command(Map<String, dynamic> command) {
     final input = jsonEncode(command).toNativeUtf8();
     Pointer<Utf8> result = nullptr;

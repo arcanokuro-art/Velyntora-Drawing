@@ -281,29 +281,28 @@ class EditorController extends ChangeNotifier {
   }
 
   Future<void> importImage(Uint8List bytes, String name) async {
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    codec.dispose();
-    try {
-      if (frame.image.width > 6000 || frame.image.height > 6000) {
-        throw StateError('La imagen supera el límite de 6000 píxeles por lado');
-      }
-      final rgba = await frame.image.toByteData(
-        format: ui.ImageByteFormat.rawStraightRgba,
-      );
-      if (rgba == null) throw StateError('No se pudo leer la imagen');
-      await create(frame.image.width, frame.image.height);
-      await engine.request('import', {
-        'handle': handle,
-        'bytes': TransferableTypedData.fromList([rgba.buffer.asUint8List()]),
-      });
-      title = name;
-      dirty = true;
-      await command('info');
-      await refresh();
-    } finally {
-      frame.image.dispose();
+    final h = await engine.request('loadImage', {
+      'bytes': TransferableTypedData.fromList([bytes]),
+      'hint': name.toLowerCase().endsWith('.tga') ? 4 : -1,
+    }) as int;
+    if (handle != 0) {
+      await engine.command({'op': 'close', 'handle': handle});
     }
+    handle = h;
+    cloneOrigin = null;
+    await clearRecovery();
+    final info = await command('info');
+    width = info['width'] as int;
+    height = info['height'] as int;
+    title = name;
+    dirty = true;
+    _editEpoch++;
+    await engine.command({
+      'op': 'brush_configure',
+      'handle': handle,
+      'id': brushId,
+    });
+    await refresh();
   }
 
   Future<Uint8List> objectSource() =>
@@ -389,23 +388,26 @@ class EditorController extends ChangeNotifier {
     });
   }
 
-  Future<Uint8List> png() async {
+  Future<Uint8List> export(String format) async {
     await finishCurve();
-    final data = await engine.bytes('render', {
-      'handle': handle,
-      'width': width,
-      'height': height,
-      'full': true,
-    });
-    final bitmap = await _decode(data, width, height);
-    try {
-      final png = await bitmap.toByteData(format: ui.ImageByteFormat.png);
-      if (png == null) throw StateError('No se pudo exportar');
-      return png.buffer.asUint8List();
-    } finally {
-      bitmap.dispose();
+    const kinds = {
+      'png': 0,
+      'jpeg': 1,
+      'webp': 2,
+      'bmp': 3,
+      'tga': 4,
+      'ico': 5,
+      'pdf': 6,
+      'tiff': 7,
+    };
+    final kind = kinds[format];
+    if (kind == null) {
+      throw StateError('Formato no reconocido');
     }
+    return engine.bytes('export', {'handle': handle, 'kind': kind});
   }
+
+  Future<Uint8List> png() => export('png');
 
   void saved(String name, {int? epoch}) {
     title = name;
@@ -579,6 +581,7 @@ class EditorController extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     _timer?.cancel();
     image?.dispose();

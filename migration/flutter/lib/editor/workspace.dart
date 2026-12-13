@@ -147,16 +147,26 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Future<void> save({bool png = false}) async {
-    final bytes = png ? await c.png() : await c.save();
-    final name = png ? 'dibujo.png' : 'dibujo.vlycore';
+  Future<void> save({bool png = false, String? format}) async {
+    final selected = format ?? (png ? 'png' : null);
+    const extensions = {'jpeg': 'jpg', 'tiff': 'tif'};
+    final bytes = selected != null ? await c.export(selected) : await c.save();
+    final name = selected != null
+        ? 'dibujo.${extensions[selected] ?? selected}'
+        : 'dibujo.vlycore';
     final uri = await FilePicker.saveFile(
       fileName: name,
       bytes: bytes,
-      mimeType: png ? 'image/png' : 'application/octet-stream',
+      mimeType: selected == null
+          ? 'application/octet-stream'
+          : selected == 'pdf'
+          ? 'application/pdf'
+          : 'image/${selected == 'ico' ? 'x-icon' : selected}',
     );
     if (uri != null) {
-      if (!png) c.saved(uri.pathSegments.last, epoch: c.lastSavedSnapshotEpoch);
+      if (selected == null) {
+        c.saved(uri.pathSegments.last, epoch: c.lastSavedSnapshotEpoch);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Archivo guardado')));
@@ -474,7 +484,7 @@ class _WorkspaceState extends State<Workspace> {
       title: const Text('Ayuda · área de trabajo'),
       content: const SingleChildScrollView(
         child: Text(
-          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas. Exportar PNG crea una imagen.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
+          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas. Exportar PNG o WebP conserva transparencia; JPEG usa fondo blanco. También puedes exportar BMP, TGA, TIFF, un icono ICO de hasta 256 píxeles o un PDF de una página del tamaño del lienzo.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
         ),
       ),
       actions: [
@@ -625,25 +635,51 @@ class _WorkspaceState extends State<Workspace> {
                 'save' => save(),
                 'place' => placeImage(),
                 'text' => insertText(),
+                'jpeg' ||
+                'webp' ||
+                'bmp' ||
+                'tga' ||
+                'ico' ||
+                'pdf' ||
+                'tiff' => save(format: v),
                 _ => save(png: true),
               },
             ),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'new', child: Text('Crear ilustración')),
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'new',
+                child: Text('Crear ilustración'),
+              ),
+              const PopupMenuItem(
                 value: 'open',
                 child: Text('Abrir imagen o proyecto'),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'place',
                 child: Text('Insertar imagen como capa editable'),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'text',
                 child: Text('Insertar texto editable'),
               ),
-              PopupMenuItem(value: 'save', child: Text('Guardar proyecto')),
-              PopupMenuItem(value: 'png', child: Text('Exportar PNG')),
+              const PopupMenuItem(
+                value: 'save',
+                child: Text('Guardar proyecto'),
+              ),
+              const PopupMenuItem(value: 'png', child: Text('Exportar PNG')),
+              for (final item in [
+                'JPEG',
+                'WebP',
+                'BMP',
+                'TGA',
+                'ICO',
+                'PDF',
+                'TIFF',
+              ])
+                PopupMenuItem(
+                  value: item.toLowerCase(),
+                  child: Text('Exportar $item'),
+                ),
             ],
           ),
           PopupMenuButton<String>(

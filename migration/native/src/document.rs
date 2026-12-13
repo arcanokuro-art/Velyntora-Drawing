@@ -40,6 +40,7 @@ pub struct Document {
     preview: Option<Preview>,
     dirty: Option<(usize, usize, usize, usize)>,
     history_budget: usize,
+    pub(crate) encoded_export: Option<(u32, Vec<u8>)>,
     history_estimate: usize,
 }
 impl Document {
@@ -65,6 +66,7 @@ impl Document {
             },
             revision: 1,
             history_budget: 128 * 1024 * 1024,
+            encoded_export: None,
             history_estimate: 0,
             project_version: 2,
             undo: vec![],

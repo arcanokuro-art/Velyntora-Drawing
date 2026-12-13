@@ -1,5 +1,6 @@
 pub mod adjustments;
 pub mod brush;
+pub mod codecs;
 pub mod curve;
 pub mod document;
 pub mod editing;
@@ -94,6 +95,7 @@ fn call(v: Value) -> Result<Value, String> {
         "history_budget" => {
             d.set_history_budget(v["bytes"].as_u64().unwrap_or(128 * 1024 * 1024) as usize)
         }
+        "discard_export" => d.encoded_export = None,
         "info" => {}
         "begin" => d.begin(),
         "end" => d.end(),
@@ -447,4 +449,71 @@ pub unsafe extern "C" fn vly_object_source(
         }
     }
     source.len()
+}
+
+/// Read an encoded raster into a new retained image document. Hint 4 enables TGA.
+/// # Safety
+/// `data` contains `len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn vly_load_image(data: *const u8, len: usize, hint: i32) -> u64 {
+    if data.is_null() || len > 256 * 1024 * 1024 {
+        return 0;
+    }
+    let input = unsafe { std::slice::from_raw_parts(data, len) };
+    let Ok(d) = codecs::open_image(
+        input,
+        if hint == 4 {
+            Some(image::ImageFormat::Tga)
+        } else {
+            None
+        },
+    ) else {
+        return 0;
+    };
+    let Ok(mut r) = registry().lock() else {
+        return 0;
+    };
+    if r.docs.len() >= 8 {
+        return 0;
+    }
+    let h = r.next;
+    r.next += 1;
+    r.docs.insert(h, d);
+    h
+}
+/// Two-phase export: null output encodes once; a successful copy consumes it.
+/// # Safety
+/// If nonnull, `out` points to `len` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn vly_export(h: u64, kind: u32, out: *mut u8, len: usize) -> usize {
+    let Ok(mut r) = registry().lock() else {
+        return 0;
+    };
+    let Some(d) = r.docs.get_mut(&h) else {
+        return 0;
+    };
+    if out.is_null() {
+        d.encoded_export = None;
+        let Ok(bytes) = codecs::export(d, kind) else {
+            return 0;
+        };
+        if bytes.len() > 512 * 1024 * 1024 {
+            return 0;
+        }
+        let n = bytes.len();
+        d.encoded_export = Some((kind, bytes));
+        return n;
+    }
+    let Some((format, bytes)) = &d.encoded_export else {
+        return 0;
+    };
+    if *format != kind || len < bytes.len() {
+        return 0;
+    }
+    let n = bytes.len();
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, n);
+    }
+    d.encoded_export = None;
+    n
 }

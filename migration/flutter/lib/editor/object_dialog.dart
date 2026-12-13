@@ -204,7 +204,8 @@ class _ObjectEditorDialogState extends State<ObjectEditorDialog> {
                       }
                     },
             ),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Text('Negrita'),
                 Checkbox(
