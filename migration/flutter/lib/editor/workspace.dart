@@ -6,8 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'canvas.dart';
 import 'controller.dart';
+import 'object_model.dart';
+import 'object_dialog.dart';
 
 const tools = <(String, IconData)>[
+  ('Texto', Icons.text_fields),
+  ('Transformar objeto', Icons.transform),
   ('Pincel', Icons.brush),
   ('Lápiz', Icons.edit),
   ('Borrador', Icons.auto_fix_normal),
@@ -158,6 +162,62 @@ class _WorkspaceState extends State<Workspace> {
             .showSnackBar(const SnackBar(content: Text('Archivo guardado')));
       }
     }
+  }
+
+  Future<void> showObject(ObjectDraft draft) async {
+    try {
+      if (!mounted) return;
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ObjectEditorDialog(controller: c, draft: draft),
+      );
+    } finally {
+      draft.dispose();
+    }
+  }
+
+  Future<void> placeImage() async {
+    final file = await FilePicker.pickFile();
+    if (file == null) return;
+    await c.finishCurve();
+    final draft = await ObjectDraft.decode(
+      await file.readAsBytes(),
+      c.width,
+      c.height,
+      name: file.name,
+    );
+    await showObject(draft);
+  }
+
+  Future<void> insertText() async {
+    await c.finishCurve();
+    await showObject(
+      await ObjectDraft.textDraft(
+        c.width,
+        c.height,
+        c.color.withValues(alpha: c.color.a * c.opacity),
+      ),
+    );
+  }
+
+  Future<void> editObject() async {
+    await c.finishCurve();
+    final info = await c.command('object_info');
+    final retained = (info['object'] as Map?)?.cast<String, dynamic>();
+    if (retained == null) {
+      throw StateError(
+        'Selecciona una capa de texto o imagen que conserve su fuente editable.',
+      );
+    }
+    final draft = await ObjectDraft.decode(
+      await c.objectSource(),
+      c.width,
+      c.height,
+      retained: retained,
+      name: c.layers[c.active]['name'] as String,
+    );
+    await showObject(draft);
   }
 
   Future<void> colorDialog() async {
@@ -414,7 +474,7 @@ class _WorkspaceState extends State<Workspace> {
       title: const Text('Ayuda · área de trabajo'),
       content: const SingleChildScrollView(
         child: Text(
-          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas. Exportar PNG crea una imagen.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
+          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas. Exportar PNG crea una imagen.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
         ),
       ),
       actions: [
@@ -558,6 +618,8 @@ class _WorkspaceState extends State<Workspace> {
                 'new' => create(),
                 'open' => open(),
                 'save' => save(),
+                'place' => placeImage(),
+                'text' => insertText(),
                 _ => save(png: true),
               },
             ),
@@ -566,6 +628,14 @@ class _WorkspaceState extends State<Workspace> {
               PopupMenuItem(
                 value: 'open',
                 child: Text('Abrir imagen o proyecto'),
+              ),
+              PopupMenuItem(
+                value: 'place',
+                child: Text('Insertar imagen como capa editable'),
+              ),
+              PopupMenuItem(
+                value: 'text',
+                child: Text('Insertar texto editable'),
               ),
               PopupMenuItem(value: 'save', child: Text('Guardar proyecto')),
               PopupMenuItem(value: 'png', child: Text('Exportar PNG')),
@@ -674,6 +744,15 @@ class _WorkspaceState extends State<Workspace> {
       child: Row(
         children: [
           Text(c.tool),
+          if (c.retainedObject != null)
+            TextButton(
+              onPressed: () => run(editObject),
+              child: Text(
+                c.retainedObject!['text'] == null
+                    ? 'Editar imagen'
+                    : 'Editar texto',
+              ),
+            ),
           if (c.tool == 'Pincel')
             TextButton(onPressed: () => run(brushes), child: Text(c.brushName)),
           if (selectionTools.containsKey(c.tool) || c.tool == 'Varita')
@@ -804,7 +883,15 @@ class _WorkspaceState extends State<Workspace> {
                       style: const TextStyle(fontSize: 12),
                     )
                   : null,
-              onTap: () => c.settings(selected: t.$1),
+              onTap: () {
+                if (t.$1 == 'Texto') {
+                  run(insertText);
+                } else if (t.$1 == 'Transformar objeto') {
+                  run(editObject);
+                } else {
+                  c.settings(selected: t.$1);
+                }
+              },
             ),
           ),
       ],
@@ -885,6 +972,18 @@ class _WorkspaceState extends State<Workspace> {
           ),
           Wrap(
             children: [
+              if (c.retainedObject != null)
+                IconButton(
+                  tooltip: 'Editar texto o imagen',
+                  onPressed: () => run(editObject),
+                  icon: const Icon(Icons.transform),
+                ),
+              if (c.retainedObject != null)
+                IconButton(
+                  tooltip: 'Rasterizar objeto',
+                  onPressed: () => run(() => c.edit('rasterize_object')),
+                  icon: const Icon(Icons.image),
+                ),
               IconButton(
                 tooltip: 'Renombrar capa',
                 onPressed: () => run(renameLayer),

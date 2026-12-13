@@ -108,6 +108,13 @@ void main() {
     final undone = await call('undo');
     expect((undone['curve'] as Map)['group'], isNotNull);
   });
+  test('closing repeated workers releases their Rust documents', () async {
+    for (var i = 0; i < 12; i++) {
+      final engine = await EngineWorker.start();
+      await engine.command({'op': 'new', 'width': 8, 'height': 8});
+      await engine.close();
+    }
+  });
   test(
     'invalid engine request returns a Dart exception instead of crashing',
     () async {

@@ -137,7 +137,7 @@ impl Document {
         }
     }
     pub fn info(&self) -> Value {
-        json!({"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty()||!self.curve_session.undo.is_empty(),"redo":!self.redo.is_empty()||!self.curve_session.redo.is_empty(),"curve":self.curve_info(),"selection":self.selection_info(),"clipboard":self.clipboard.is_some(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
+        json!({"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty()||!self.curve_session.undo.is_empty(),"redo":!self.redo.is_empty()||!self.curve_session.redo.is_empty(),"curve":self.curve_info(),"selection":self.selection_info(),"clipboard":self.clipboard.is_some(),"object":self.object_info(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
     }
     pub fn pixel(&self, x: usize, y: usize) -> u32 {
         self.state

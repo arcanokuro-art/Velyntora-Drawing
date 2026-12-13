@@ -4,6 +4,7 @@ pub mod curve;
 pub mod document;
 pub mod editing;
 pub mod effects;
+pub mod objects;
 pub mod pixels;
 pub mod project;
 pub mod selection;
@@ -60,6 +61,8 @@ fn call(v: Value) -> Result<Value, String> {
             number(&v, "amount", 10.) as i32,
         )?,
         "adjust" => d.adjust(v["kind"].as_str().unwrap_or(""), &v)?,
+        "object_info" => return Ok(json!({"object":d.object_info()})),
+        "rasterize_object" => d.rasterize_object(),
         "info" => {}
         "begin" => d.begin(),
         "end" => d.end(),
@@ -378,4 +381,51 @@ pub unsafe extern "C" fn vly_preview(h: u64, out: *mut u8, width: usize, height:
     let output = unsafe { std::slice::from_raw_parts_mut(out, width * height * 4) };
     d.preview_rgba(output, width, height);
     d.revision
+}
+
+/// Apply an object packet as one undoable edit.
+/// # Safety
+/// `data` points to `len` readable bytes for the duration of this call.
+#[no_mangle]
+pub unsafe extern "C" fn vly_object_apply(h: u64, data: *const u8, len: usize) -> i32 {
+    if data.is_null() || len > 512 * 1024 * 1024 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(mut r) = registry().lock() else {
+            return 0;
+        };
+        let Some(d) = r.docs.get_mut(&h) else {
+            return 0;
+        };
+        let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+        i32::from(d.apply_object_packet(bytes).is_ok())
+    }))
+    .unwrap_or(0)
+}
+/// Copy the original encoded image or text glyph cache; a null output queries size.
+/// # Safety
+/// If nonnull, `out` must have `len` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn vly_object_source(
+    h: u64,
+    index: usize,
+    out: *mut u8,
+    len: usize,
+) -> usize {
+    let Ok(r) = registry().lock() else {
+        return 0;
+    };
+    let Some(d) = r.docs.get(&h) else {
+        return 0;
+    };
+    let Ok(source) = d.object_source(index) else {
+        return 0;
+    };
+    if !out.is_null() && len >= source.len() {
+        unsafe {
+            std::ptr::copy_nonoverlapping(source.as_ptr(), out, source.len());
+        }
+    }
+    source.len()
 }

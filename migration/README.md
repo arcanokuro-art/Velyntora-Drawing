@@ -25,7 +25,8 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [x] Línea/curva editable: insertar y mover puntos, esquinas, suavizado, eliminar puntos interiores, confirmar/cancelar y recuperar geometría con deshacer. Fórmula de tangentes comparada con Java.
 - [x] Selecciones rectangular/elíptica/lazo/varita; añadir, restar, intersecar e invertir; máscara exacta de pintura, mover píxeles/selección, portapapeles interno, tampón y recoloración. Figuras rellenas y giros/volteos de la capa activa.
 - [ ] Validar estos controles y gestos en dispositivos físicos; las pruebas automatizadas no sustituyen esa revisión.
-- [ ] Texto editable y transformación no destructiva de imágenes.
+- [x] Texto editable con contenido UTF-8, color, familia, negrita/cursiva y ancho de ajuste. Insertar imágenes y volver a editar objetos; mover, redimensionar, girar, voltear y recortar desde la fuente original; vista previa local y confirmación como una transacción. Metadatos compatibles VLYCORE v3/v4 y rasterización explícita reversible.
+- [ ] Validar tipografía y manejo de objetos en dispositivos físicos; se usan fuentes del sistema con sus sustituciones disponibles.
 - [x] Siete efectos de píxeles y ocho ajustes de color con controles en Flutter; comparados con 3840 píxeles del C++ original, incluyendo alfa parcial. Desenfoque con memoria auxiliar limitada a filas.
 - [ ] Interfaz de curvas de color por canal y formatos adicionales (ORA, JPEG/WebP exportación, PDF, impresión, etc.).
 - [ ] MI-GAN, recuperación automática, administración de memoria y pruebas físicas de lápiz/gestos.

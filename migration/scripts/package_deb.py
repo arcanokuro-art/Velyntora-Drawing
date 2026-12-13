@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
         (root / path).mkdir(parents=True, exist_ok=True)
     size = sum(p.stat().st_size for p in payload.rglob('*') if p.is_file())
     (root / 'DEBIAN/control').write_text(f'''Package: velyntora-drawing-pruebas
-Version: 0~rustflutter+1
+Version: 0~rustflutter+2
 Section: graphics
 Priority: optional
 Architecture: amd64

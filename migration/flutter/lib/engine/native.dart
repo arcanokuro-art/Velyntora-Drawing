@@ -9,6 +9,7 @@ import 'package:ffi/ffi.dart';
 class NativeEngine {
   NativeEngine() : library = _open();
   final DynamicLibrary library;
+  final Set<int> _owned = {};
   static DynamicLibrary _open() {
     final override = Platform.environment['VELYNTORA_ENGINE'];
     if (override != null) return DynamicLibrary.open(override);
@@ -67,6 +68,46 @@ class NativeEngine {
         Int32 Function(Uint64, Pointer<Uint8>, Size),
         int Function(int, Pointer<Uint8>, int)
       >('vly_import');
+  late final _objectApply = library
+      .lookupFunction<
+        Int32 Function(Uint64, Pointer<Uint8>, Size),
+        int Function(int, Pointer<Uint8>, int)
+      >('vly_object_apply');
+  late final _objectSource = library
+      .lookupFunction<
+        Size Function(Uint64, Size, Pointer<Uint8>, Size),
+        int Function(int, int, Pointer<Uint8>, int)
+      >('vly_object_source');
+  void applyObject(int handle, Uint8List packet) {
+    final input = calloc<Uint8>(packet.length);
+    try {
+      input.asTypedList(packet.length).setAll(0, packet);
+      if (_objectApply(handle, input, packet.length) != 1) {
+        throw StateError(
+          'No se pudo aplicar el objeto. Revisa sus dimensiones, recorte y contenido.',
+        );
+      }
+    } finally {
+      calloc.free(input);
+    }
+  }
+
+  Uint8List objectSource(int handle, int index) {
+    final len = _objectSource(handle, index, nullptr, 0);
+    if (len == 0 || len > 256 * 1024 * 1024) {
+      throw StateError('Esta capa no tiene una imagen de origen editable');
+    }
+    final output = calloc<Uint8>(len);
+    try {
+      if (_objectSource(handle, index, output, len) != len) {
+        throw StateError('La imagen de origen cambió');
+      }
+      return Uint8List.fromList(output.asTypedList(len));
+    } finally {
+      calloc.free(output);
+    }
+  }
+
   Map<String, dynamic> command(Map<String, dynamic> command) {
     final input = jsonEncode(command).toNativeUtf8();
     Pointer<Utf8> result = nullptr;
@@ -75,7 +116,14 @@ class NativeEngine {
       final response =
           jsonDecode(result.toDartString()) as Map<String, dynamic>;
       if (response['ok'] != true) throw StateError(response['error'] as String);
-      return response['data'] as Map<String, dynamic>;
+      final data = response['data'] as Map<String, dynamic>;
+      if (command['op'] == 'new') {
+        _owned.add(data['handle'] as int);
+      }
+      if (command['op'] == 'close') {
+        _owned.remove(command['handle']);
+      }
+      return data;
     } finally {
       calloc.free(input);
       if (result != nullptr) _free(result);
@@ -118,9 +166,16 @@ class NativeEngine {
       if (h == 0) {
         throw StateError('Proyecto inválido, incompleto o demasiado grande');
       }
+      _owned.add(h);
       return h;
     } finally {
       calloc.free(input);
+    }
+  }
+
+  void dispose() {
+    for (final handle in _owned.toList()) {
+      command({'op': 'close', 'handle': handle});
     }
   }
 

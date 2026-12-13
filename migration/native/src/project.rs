@@ -141,6 +141,20 @@ pub fn encode(d: &Document) -> Vec<u8> {
         }
         if !l.extras.is_empty() {
             out.extend_from_slice(&l.extras);
+            // Undo snapshots loaded from v3 can outlive a later text insertion.
+            // Upgrade each opaque record at serialization without cloning sources.
+            if d.project_version >= 4 {
+                let image_end = if l.extras.get(..4) == Some(&0u32.to_le_bytes()) {
+                    Some(4)
+                } else {
+                    l.extras
+                        .get(40..44)
+                        .map(|b| 44 + u32::from_le_bytes(b.try_into().unwrap()) as usize)
+                };
+                if image_end == Some(l.extras.len()) {
+                    put(&mut out, 0);
+                }
+            }
         } else {
             if d.project_version >= 3 {
                 put(&mut out, 0);

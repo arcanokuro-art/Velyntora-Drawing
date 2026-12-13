@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -19,6 +20,7 @@ class EditorController extends ChangeNotifier {
   int? selectionId;
   List<List<num>> selectionLines = [];
   Map<String, dynamic>? selection;
+  Map<String, dynamic>? retainedObject;
   Map<String, dynamic>? curveGroup;
   int? curvePoint;
   List<Map<String, dynamic>> presets = [];
@@ -64,6 +66,7 @@ class EditorController extends ChangeNotifier {
       if (result.containsKey('layers')) {
         layers = (result['layers'] as List).cast<Map<String, dynamic>>();
         active = result['active'] as int;
+        retainedObject = (result['object'] as Map?)?.cast<String, dynamic>();
         canUndo = result['undo'] as bool;
         canRedo = result['redo'] as bool;
         selection = (result['selection'] as Map?)?.cast<String, dynamic>();
@@ -164,6 +167,32 @@ class EditorController extends ChangeNotifier {
     } finally {
       frame.image.dispose();
     }
+  }
+
+  Future<Uint8List> objectSource() =>
+      engine.bytes('objectSource', {'handle': handle, 'index': active});
+  Future<void> applyObject(
+    Map<String, dynamic> metadata,
+    Uint8List encoded,
+    Uint8List rgba,
+  ) async {
+    await finishCurve();
+    final header = Uint8List.fromList([86, 76, 89, 79, 66, 74, 1, 0]);
+    final json = Uint8List.fromList(utf8.encode(jsonEncode(metadata)));
+    final packet = BytesBuilder(copy: false)..add(header);
+    for (final part in [json, encoded, rgba]) {
+      final len = ByteData(4)..setUint32(0, part.length, Endian.little);
+      packet
+        ..add(len.buffer.asUint8List())
+        ..add(part);
+    }
+    await engine.request('objectApply', {
+      'handle': handle,
+      'bytes': TransferableTypedData.fromList([packet.takeBytes()]),
+    });
+    dirty = true;
+    await command('info');
+    await refresh();
   }
 
   Future<Uint8List> save() async {
