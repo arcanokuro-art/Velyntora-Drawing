@@ -79,10 +79,11 @@ class EditorController extends ChangeNotifier {
               'op': 'selection_outline',
               'handle': handle,
             });
-            if (selectionId == nextId)
+            if (selectionId == nextId) {
               selectionLines = (outline['lines'] as List)
                   .map((l) => (l as List).cast<num>())
                   .toList();
+            }
           }
         }
       }

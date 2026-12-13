@@ -378,8 +378,9 @@ class _WorkspaceState extends State<Workspace> {
         ),
       ),
     );
-    if (apply == true)
+    if (apply == true) {
       await c.edit('effect', {'kind': kind, 'amount': amount.round()});
+    }
   }
 
   Future<void> renameLayer() async {
