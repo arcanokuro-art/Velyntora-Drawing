@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:velyntora_drawing/editor/controller.dart';
 import 'package:velyntora_drawing/editor/recovery_store.dart';
 import 'package:velyntora_drawing/engine/worker.dart';

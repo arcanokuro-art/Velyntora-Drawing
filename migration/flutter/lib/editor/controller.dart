@@ -189,8 +189,9 @@ class EditorController extends ChangeNotifier {
         'object_info',
         'brush_configure',
         'brush_catalogue',
-      ].contains(op))
+      ].contains(op)) {
         _editEpoch++;
+      }
       final result = await engine.command({
         'op': op,
         'handle': handle,
