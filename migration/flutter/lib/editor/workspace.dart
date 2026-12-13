@@ -218,63 +218,195 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> brushes() async {
-    final id = await showDialog<int>(context: context, builder: (context) => SimpleDialog(
-      title: const Text('Pinceles originales'),
-      children: [
-        SimpleDialogOption(onPressed: () => Navigator.pop(context, 0), child: const Text('Clásico')),
-        for (final category in c.presets.map((p) => p['category'] as String).toSet()) ...[
-          Padding(padding: const EdgeInsets.all(12), child: Text(category, style: const TextStyle(fontWeight: FontWeight.bold))),
-          for (final preset in c.presets.where((p) => p['category'] == category))
-            SimpleDialogOption(onPressed: () => Navigator.pop(context, preset['id'] as int), child: Text(preset['name'] as String)),
+    final id = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Pinceles originales'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 0),
+            child: const Text('Clásico'),
+          ),
+          for (final category
+              in c.presets.map((p) => p['category'] as String).toSet()) ...[
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                category,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final preset in c.presets.where(
+              (p) => p['category'] == category,
+            ))
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, preset['id'] as int),
+                child: Text(preset['name'] as String),
+              ),
+          ],
         ],
-      ],
-    ));
+      ),
+    );
     if (id != null) await c.chooseBrush(id);
   }
+
   Future<void> editAction(String action) async {
     await c.finishCurve();
     if (['all', 'none', 'invert'].contains(action)) {
       await c.selectRegion(action, []);
-    } else if (['flip_h', 'flip_v', 'rotate_cw', 'rotate_ccw'].contains(action)) {
+    } else if ([
+      'flip_h',
+      'flip_v',
+      'rotate_cw',
+      'rotate_ccw',
+    ].contains(action)) {
       await c.edit('transform', {'kind': action});
     } else {
       await c.edit(action);
     }
   }
+
   Future<void> adjustment(String kind) async {
     await c.finishCurve();
-    const controls = <String,List<(String,String,double,double,double)>>{
-      'brightness':[('brightness','Brillo',0,-100,100),('contrast','Contraste',0,-100,100)],
-      'hsl':[('hue','Tono',0,-180,180),('saturation','Saturación',100,0,200),('lightness','Luminosidad',0,-100,100)],
-      'posterize':[('bands','Niveles',8,2,256)],
-      'levels':[('black','Negro de entrada',0,0,254),('white','Blanco de entrada',255,1,255),('gamma','Gamma × 100',100,10,300),('outputBlack','Negro de salida',0,0,255),('outputWhite','Blanco de salida',255,0,255)],
-      'auto_levels':[('clip','Recorte del histograma (‰)',5,0,50)],
+    if (!mounted) return;
+    const controls = <String, List<(String, String, double, double, double)>>{
+      'brightness': [
+        ('brightness', 'Brillo', 0, -100, 100),
+        ('contrast', 'Contraste', 0, -100, 100),
+      ],
+      'hsl': [
+        ('hue', 'Tono', 0, -180, 180),
+        ('saturation', 'Saturación', 100, 0, 200),
+        ('lightness', 'Luminosidad', 0, -100, 100),
+      ],
+      'posterize': [('bands', 'Niveles', 8, 2, 256)],
+      'levels': [
+        ('black', 'Negro de entrada', 0, 0, 254),
+        ('white', 'Blanco de entrada', 255, 1, 255),
+        ('gamma', 'Gamma × 100', 100, 10, 300),
+        ('outputBlack', 'Negro de salida', 0, 0, 255),
+        ('outputWhite', 'Blanco de salida', 255, 0, 255),
+      ],
+      'auto_levels': [('clip', 'Recorte del histograma (‰)', 5, 0, 50)],
     };
-    final fields=controls[kind]??[];
-    final values=<String,double>{for(final f in fields) f.$1:f.$3};
-    if(fields.isNotEmpty){
-      final apply=await showDialog<bool>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setDialog)=>AlertDialog(
-        title:Text(adjustmentNames[kind]!),
-        content:SizedBox(width:400,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-          for(final f in fields) ...[Text('${f.$2}: ${values[f.$1]!.round()}'),Slider(min:f.$4,max:f.$5,value:values[f.$1]!,onChanged:(n)=>setDialog(()=>values[f.$1]=n.roundToDouble()))],
-          const Text('Se aplica a la capa activa y respeta la selección. Puedes deshacer el resultado.'),
-        ]))),
-        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Aplicar'))],
-      )));
-      if(apply!=true)return;
+    final fields = controls[kind] ?? [];
+    final values = <String, double>{for (final f in fields) f.$1: f.$3};
+    if (fields.isNotEmpty) {
+      final apply = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialog) => AlertDialog(
+            title: Text(adjustmentNames[kind]!),
+            content: SizedBox(
+              width: 400,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final f in fields) ...[
+                      Text('${f.$2}: ${values[f.$1]!.round()}'),
+                      Slider(
+                        min: f.$4,
+                        max: f.$5,
+                        value: values[f.$1]!,
+                        onChanged: (n) =>
+                            setDialog(() => values[f.$1] = n.roundToDouble()),
+                      ),
+                    ],
+                    const Text(
+                      'Se aplica a la capa activa y respeta la selección. Puedes deshacer el resultado.',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Aplicar'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (apply != true) return;
     }
-    await c.edit('adjust',{'kind':kind,...values});
+    await c.edit('adjust', {'kind': kind, ...values});
   }
+
   Future<void> effect(int kind) async {
     await c.finishCurve();
-    double amount=kind==0?5:25;
-    final apply=await showDialog<bool>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setDialog)=>AlertDialog(
-      title:Text(effectNames[kind]),
-      content:SizedBox(width:360,child:Column(mainAxisSize:MainAxisSize.min,children:[Text('Intensidad: ${amount.round()}'),Slider(min:1,max:100,value:amount,onChanged:(n)=>setDialog(()=>amount=n.roundToDouble())),const Text('Se aplica a la capa activa y respeta la selección.')])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Aplicar'))],
-    )));
-    if(apply==true)await c.edit('effect',{'kind':kind,'amount':amount.round()});
+    if (!mounted) return;
+    double amount = kind == 0 ? 5 : 25;
+    final apply = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text(effectNames[kind]),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Intensidad: ${amount.round()}'),
+                Slider(
+                  min: 1,
+                  max: 100,
+                  value: amount,
+                  onChanged: (n) => setDialog(() => amount = n.roundToDouble()),
+                ),
+                const Text(
+                  'Se aplica a la capa activa y respeta la selección.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Aplicar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (apply == true)
+      await c.edit('effect', {'kind': kind, 'amount': amount.round()});
   }
+
+  Future<void> renameLayer() async {
+    final name = TextEditingController(
+      text: c.layers[c.active]['name'] as String,
+    );
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Nombre de capa'),
+        content: TextField(controller: name, maxLength: 256, autofocus: true),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (result == true) await c.layer('rename', c.active, name.text);
+    name.dispose();
+  }
+
   void help() => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -298,15 +430,45 @@ class _WorkspaceState extends State<Workspace> {
     builder: (context, _) => CallbackShortcuts(
       bindings: {
         for (final meta in [false, true]) ...{
-          SingleActivator(LogicalKeyboardKey.keyC, control:!meta, meta:meta):()=>run(()=>editAction('copy')),
-          SingleActivator(LogicalKeyboardKey.keyX, control:!meta, meta:meta):()=>run(()=>editAction('cut')),
-          SingleActivator(LogicalKeyboardKey.keyV, control:!meta, meta:meta):()=>run(()=>editAction('paste')),
-          SingleActivator(LogicalKeyboardKey.keyA, control:!meta, meta:meta):()=>run(()=>editAction('all')),
-          SingleActivator(LogicalKeyboardKey.keyD, control:!meta, meta:meta):()=>run(()=>editAction('none')),
+          SingleActivator(
+            LogicalKeyboardKey.keyC,
+            control: !meta,
+            meta: meta,
+          ): () =>
+              run(() => editAction('copy')),
+          SingleActivator(
+            LogicalKeyboardKey.keyX,
+            control: !meta,
+            meta: meta,
+          ): () =>
+              run(() => editAction('cut')),
+          SingleActivator(
+            LogicalKeyboardKey.keyV,
+            control: !meta,
+            meta: meta,
+          ): () =>
+              run(() => editAction('paste')),
+          SingleActivator(
+            LogicalKeyboardKey.keyA,
+            control: !meta,
+            meta: meta,
+          ): () =>
+              run(() => editAction('all')),
+          SingleActivator(
+            LogicalKeyboardKey.keyD,
+            control: !meta,
+            meta: meta,
+          ): () =>
+              run(() => editAction('none')),
         },
-        const SingleActivator(LogicalKeyboardKey.enter):()=>run(c.finishCurve),
-        const SingleActivator(LogicalKeyboardKey.escape):()=>run(()=>c.hasCurve?c.curveAction('cancel'):editAction('none')),
-        const SingleActivator(LogicalKeyboardKey.delete):()=>run(()=>c.hasCurve?c.curveAction('remove'):editAction('delete')),
+        const SingleActivator(LogicalKeyboardKey.enter): () =>
+            run(c.finishCurve),
+        const SingleActivator(LogicalKeyboardKey.escape): () => run(
+          () => c.hasCurve ? c.curveAction('cancel') : editAction('none'),
+        ),
+        const SingleActivator(LogicalKeyboardKey.delete): () => run(
+          () => c.hasCurve ? c.curveAction('remove') : editAction('delete'),
+        ),
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
             run(save),
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () =>
@@ -409,21 +571,36 @@ class _WorkspaceState extends State<Workspace> {
             ],
           ),
           PopupMenuButton<String>(
-            tooltip:'Edición',
-            child:const Padding(padding:EdgeInsets.all(14), child:Text('Edición')),
-            onSelected:(value)=>run(()=>editAction(value)),
-            itemBuilder:(_) => const [
-              PopupMenuItem(value:'copy',child:Text('Copiar selección')),
-              PopupMenuItem(value:'cut',child:Text('Cortar selección')),
-              PopupMenuItem(value:'paste',child:Text('Pegar')),
-              PopupMenuItem(value:'delete',child:Text('Borrar selección')),
-              PopupMenuItem(value:'all',child:Text('Seleccionar todo')),
-              PopupMenuItem(value:'none',child:Text('Quitar selección')),
-              PopupMenuItem(value:'invert',child:Text('Invertir selección')),
-              PopupMenuItem(value:'flip_h',child:Text('Voltear horizontalmente')),
-              PopupMenuItem(value:'flip_v',child:Text('Voltear verticalmente')),
-              PopupMenuItem(value:'rotate_cw',child:Text('Girar 90° derecha')),
-              PopupMenuItem(value:'rotate_ccw',child:Text('Girar 90° izquierda')),
+            tooltip: 'Edición',
+            child: const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('Edición'),
+            ),
+            onSelected: (value) => run(() => editAction(value)),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'copy', child: Text('Copiar selección')),
+              PopupMenuItem(value: 'cut', child: Text('Cortar selección')),
+              PopupMenuItem(value: 'paste', child: Text('Pegar')),
+              PopupMenuItem(value: 'delete', child: Text('Borrar selección')),
+              PopupMenuItem(value: 'all', child: Text('Seleccionar todo')),
+              PopupMenuItem(value: 'none', child: Text('Quitar selección')),
+              PopupMenuItem(value: 'invert', child: Text('Invertir selección')),
+              PopupMenuItem(
+                value: 'flip_h',
+                child: Text('Voltear horizontalmente'),
+              ),
+              PopupMenuItem(
+                value: 'flip_v',
+                child: Text('Voltear verticalmente'),
+              ),
+              PopupMenuItem(
+                value: 'rotate_cw',
+                child: Text('Girar 90° derecha'),
+              ),
+              PopupMenuItem(
+                value: 'rotate_ccw',
+                child: Text('Girar 90° izquierda'),
+              ),
             ],
           ),
           IconButton(
@@ -447,8 +624,30 @@ class _WorkspaceState extends State<Workspace> {
             ),
             child: const Text('Capas'),
           ),
-          PopupMenuButton<String>(tooltip:'Ajustes',child:const Padding(padding:EdgeInsets.all(14),child:Text('Ajustes')),onSelected:(kind)=>run(()=>adjustment(kind)),itemBuilder:(_)=>[for(final entry in adjustmentNames.entries) PopupMenuItem(value:entry.key,child:Text(entry.value))]),
-          PopupMenuButton<int>(tooltip:'Efectos',child:const Padding(padding:EdgeInsets.all(14),child:Text('Efectos')),onSelected:(kind)=>run(()=>effect(kind)),itemBuilder:(_)=>[for(var i=0;i<effectNames.length;i++)PopupMenuItem(value:i,child:Text(effectNames[i]))]),
+          PopupMenuButton<String>(
+            tooltip: 'Ajustes',
+            child: const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('Ajustes'),
+            ),
+            onSelected: (kind) => run(() => adjustment(kind)),
+            itemBuilder: (_) => [
+              for (final entry in adjustmentNames.entries)
+                PopupMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+          ),
+          PopupMenuButton<int>(
+            tooltip: 'Efectos',
+            child: const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('Efectos'),
+            ),
+            onSelected: (kind) => run(() => effect(kind)),
+            itemBuilder: (_) => [
+              for (var i = 0; i < effectNames.length; i++)
+                PopupMenuItem(value: i, child: Text(effectNames[i])),
+            ],
+          ),
           TextButton(onPressed: help, child: const Text('Ayuda')),
           const SizedBox(width: 16),
           Text(
@@ -474,19 +673,55 @@ class _WorkspaceState extends State<Workspace> {
       child: Row(
         children: [
           Text(c.tool),
-          if (c.tool == 'Pincel') TextButton(onPressed: () => run(brushes), child: Text(c.brushName)),
-          if (selectionTools.containsKey(c.tool) || c.tool == 'Varita') DropdownButton<String>(
-            value: c.selectionMode,
-            items: const [DropdownMenuItem(value:'replace', child:Text('Reemplazar')), DropdownMenuItem(value:'add', child:Text('Añadir')), DropdownMenuItem(value:'subtract', child:Text('Restar')), DropdownMenuItem(value:'intersect', child:Text('Intersecar'))],
-            onChanged:(value) {if(value!=null){c.selectionMode=value;c.settings();}},
-          ),
-          if (c.tool == 'Tampón') const Text(' · Primer toque o Alt+clic: origen'),
+          if (c.tool == 'Pincel')
+            TextButton(onPressed: () => run(brushes), child: Text(c.brushName)),
+          if (selectionTools.containsKey(c.tool) || c.tool == 'Varita')
+            DropdownButton<String>(
+              value: c.selectionMode,
+              items: const [
+                DropdownMenuItem(value: 'replace', child: Text('Reemplazar')),
+                DropdownMenuItem(value: 'add', child: Text('Añadir')),
+                DropdownMenuItem(value: 'subtract', child: Text('Restar')),
+                DropdownMenuItem(value: 'intersect', child: Text('Intersecar')),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  c.selectionMode = value;
+                  c.settings();
+                }
+              },
+            ),
+          if (c.tool == 'Tampón')
+            const Text(' · Primer toque o Alt+clic: origen'),
           if (c.hasCurve) ...[
-            IconButton(tooltip:'Confirmar curva', onPressed:()=>run(c.finishCurve), icon:const Icon(Icons.check)),
-            IconButton(tooltip:'Cancelar curva', onPressed:()=>run(()=>c.curveAction('cancel')), icon:const Icon(Icons.close)),
-            if(c.curvePointKind!=null) ...[
-              TextButton(onPressed:()=>run(()=>c.curveAction(c.curvePointKind=='corner'?'smooth':'corner')), child:Text(c.curvePointKind=='corner'?'Suavizar punto':'Crear esquina')),
-              IconButton(tooltip:'Eliminar punto interior', onPressed:()=>run(()=>c.curveAction('remove')), icon:const Icon(Icons.remove_circle_outline)),
+            IconButton(
+              tooltip: 'Confirmar curva',
+              onPressed: () => run(c.finishCurve),
+              icon: const Icon(Icons.check),
+            ),
+            IconButton(
+              tooltip: 'Cancelar curva',
+              onPressed: () => run(() => c.curveAction('cancel')),
+              icon: const Icon(Icons.close),
+            ),
+            if (c.curvePointKind != null) ...[
+              TextButton(
+                onPressed: () => run(
+                  () => c.curveAction(
+                    c.curvePointKind == 'corner' ? 'smooth' : 'corner',
+                  ),
+                ),
+                child: Text(
+                  c.curvePointKind == 'corner'
+                      ? 'Suavizar punto'
+                      : 'Crear esquina',
+                ),
+              ),
+              IconButton(
+                tooltip: 'Eliminar punto interior',
+                onPressed: () => run(() => c.curveAction('remove')),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
             ],
           ],
           const SizedBox(width: 16),
@@ -650,6 +885,18 @@ class _WorkspaceState extends State<Workspace> {
           Wrap(
             children: [
               IconButton(
+                tooltip: 'Renombrar capa',
+                onPressed: () => run(renameLayer),
+                icon: const Icon(Icons.edit_note),
+              ),
+              IconButton(
+                tooltip: 'Combinar con la capa inferior',
+                onPressed: c.active > 0
+                    ? () => run(() => c.layer('merge_down', c.active))
+                    : null,
+                icon: const Icon(Icons.merge),
+              ),
+              IconButton(
                 tooltip: 'Duplicar',
                 onPressed: () => run(() => c.layer('duplicate', c.active)),
                 icon: const Icon(Icons.copy),
@@ -770,6 +1017,23 @@ const blendNames = [
   'Saturación',
 ];
 
-const adjustmentNames=<String,String>{'brightness':'Brillo y contraste','grayscale':'Escala de grises','invert':'Invertir colores','sepia':'Sepia','hsl':'Tono, saturación y luminosidad','levels':'Niveles','auto_levels':'Niveles automáticos','posterize':'Posterizar'};
+const adjustmentNames = <String, String>{
+  'brightness': 'Brillo y contraste',
+  'grayscale': 'Escala de grises',
+  'invert': 'Invertir colores',
+  'sepia': 'Sepia',
+  'hsl': 'Tono, saturación y luminosidad',
+  'levels': 'Niveles',
+  'auto_levels': 'Niveles automáticos',
+  'posterize': 'Posterizar',
+};
 
-const effectNames=['Desenfoque','Enfocar','Detectar bordes','Relieve','Pixelar','Ruido','Viñeta'];
+const effectNames = [
+  'Desenfoque',
+  'Enfocar',
+  'Detectar bordes',
+  'Relieve',
+  'Pixelar',
+  'Ruido',
+  'Viñeta',
+];

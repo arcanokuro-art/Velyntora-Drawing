@@ -14,20 +14,34 @@ class EditorController extends ChangeNotifier {
   String title = 'Sin título', tool = 'Pincel';
   Color color = const Color(0xff000000);
   double size = 8, opacity = 1, tolerance = 0;
-  int active = 0, brushId=0;
-  String selectionMode='replace';
+  int active = 0, brushId = 0;
+  String selectionMode = 'replace';
   int? selectionId;
-  List<List<num>> selectionLines=[];
-  Map<String,dynamic>? selection;
-  Map<String,dynamic>? curveGroup;
+  List<List<num>> selectionLines = [];
+  Map<String, dynamic>? selection;
+  Map<String, dynamic>? curveGroup;
   int? curvePoint;
-  List<Map<String,dynamic>> presets=[];
+  List<Map<String, dynamic>> presets = [];
   Offset? cloneOrigin;
-  bool get hasCurve=>curveGroup!=null;
-  bool get hasSelection=>selection!=null;
-  bool get spray=>presets.any((p)=>p['id']==brushId&&p['spray']==true);
-  String get brushName=>presets.where((p)=>p['id']==brushId).map((p)=>p['name'] as String).firstOrNull??'Clásico';
-  String? get curvePointKind {if(curveGroup==null||curvePoint==null)return null;final lines=curveGroup!['lines'] as List;final nodes=(lines[curveGroup!['active'] as int] as Map)['nodes'] as List;if(curvePoint!<=0||curvePoint!+1>=nodes.length)return null;return ((nodes[curvePoint!]['tension'] as num).toDouble()==0)?'corner':'smooth';}
+  bool get hasCurve => curveGroup != null;
+  bool get hasSelection => selection != null;
+  bool get spray =>
+      presets.any((p) => p['id'] == brushId && p['spray'] == true);
+  String get brushName =>
+      presets
+          .where((p) => p['id'] == brushId)
+          .map((p) => p['name'] as String)
+          .firstOrNull ??
+      'Clásico';
+  String? get curvePointKind {
+    if (curveGroup == null || curvePoint == null) return null;
+    final lines = curveGroup!['lines'] as List;
+    final nodes = (lines[curveGroup!['active'] as int] as Map)['nodes'] as List;
+    if (curvePoint! <= 0 || curvePoint! + 1 >= nodes.length) return null;
+    return ((nodes[curvePoint!]['tension'] as num).toDouble() == 0)
+        ? 'corner'
+        : 'smooth';
+  }
 
   List<Map<String, dynamic>> layers = [];
   bool canUndo = false, canRedo = false, dirty = false;
@@ -40,23 +54,37 @@ class EditorController extends ChangeNotifier {
     Map<String, dynamic> args = const {},
   ]) async {
     try {
-      final requestedHandle=handle;
+      final requestedHandle = handle;
       final result = await engine.command({
         'op': op,
         'handle': handle,
         ...args,
       });
-      if(_disposed||requestedHandle!=handle)return result;
+      if (_disposed || requestedHandle != handle) return result;
       if (result.containsKey('layers')) {
         layers = (result['layers'] as List).cast<Map<String, dynamic>>();
         active = result['active'] as int;
         canUndo = result['undo'] as bool;
         canRedo = result['redo'] as bool;
-        selection=(result['selection'] as Map?)?.cast<String,dynamic>();
-        final nextId=selection?['id'] as int?;
-        final curve=(result['curve'] as Map?)?.cast<String,dynamic>();
-        curveGroup=(curve?['group'] as Map?)?.cast<String,dynamic>();curvePoint=curve?['selected'] as int?;
-        if(nextId!=selectionId){selectionId=nextId;selectionLines=[];if(nextId!=null){final outline=await engine.command({'op':'selection_outline','handle':handle});if(selectionId==nextId)selectionLines=(outline['lines'] as List).map((l)=>(l as List).cast<num>()).toList();}}
+        selection = (result['selection'] as Map?)?.cast<String, dynamic>();
+        final nextId = selection?['id'] as int?;
+        final curve = (result['curve'] as Map?)?.cast<String, dynamic>();
+        curveGroup = (curve?['group'] as Map?)?.cast<String, dynamic>();
+        curvePoint = curve?['selected'] as int?;
+        if (nextId != selectionId) {
+          selectionId = nextId;
+          selectionLines = [];
+          if (nextId != null) {
+            final outline = await engine.command({
+              'op': 'selection_outline',
+              'handle': handle,
+            });
+            if (selectionId == nextId)
+              selectionLines = (outline['lines'] as List)
+                  .map((l) => (l as List).cast<num>())
+                  .toList();
+          }
+        }
       }
       error = null;
       if (!_disposed) notifyListeners();
@@ -75,9 +103,18 @@ class EditorController extends ChangeNotifier {
     width = w;
     height = h;
     title = 'Sin título';
-    dirty = false;cloneOrigin=null;
-    final catalogue=await engine.command({'op':'brush_catalogue','handle':handle});presets=(catalogue['presets'] as List).cast<Map<String,dynamic>>();
-    await engine.command({'op':'brush_configure','handle':handle,'id':brushId});
+    dirty = false;
+    cloneOrigin = null;
+    final catalogue = await engine.command({
+      'op': 'brush_catalogue',
+      'handle': handle,
+    });
+    presets = (catalogue['presets'] as List).cast<Map<String, dynamic>>();
+    await engine.command({
+      'op': 'brush_configure',
+      'handle': handle,
+      'id': brushId,
+    });
     await command('info');
     await refresh();
   }
@@ -88,8 +125,12 @@ class EditorController extends ChangeNotifier {
     }) as int;
     if (handle != 0) await engine.command({'op': 'close', 'handle': handle});
     handle = h;
-    cloneOrigin=null;
-    await engine.command({'op':'brush_configure','handle':handle,'id':brushId});
+    cloneOrigin = null;
+    await engine.command({
+      'op': 'brush_configure',
+      'handle': handle,
+      'id': brushId,
+    });
     final info = await command('info');
     width = info['width'] as int;
     height = info['height'] as int;
@@ -124,16 +165,61 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  Future<Uint8List> save() async {await finishCurve();return engine.bytes('save', {'handle': handle});}
-  Future<void> finishCurve() async {if(hasCurve){await curveAction('confirm');}}
-  Future<void> curveAction(String action,{Offset? point,double radius=12,double value=0}) async {
-    final args={'action':action,'x':point?.dx??0,'y':point?.dy??0,'radius':radius,'value':value,'color':color.toARGB32(),'size':size,'opacity':opacity};
-    if(action=='confirm'){await edit('curve',args);}else{await command('curve',args);}
+  Future<Uint8List> save() async {
+    await finishCurve();
+    return engine.bytes('save', {'handle': handle});
   }
-  Future<void> chooseBrush(int id)async{await finishCurve();await command('brush_configure',{'id':id});brushId=id;tool='Pincel';notifyListeners();}
-  Future<void> selectRegion(String kind,List<Offset> points) async {await command('selection',{'kind':kind,'mode':['all','none','invert'].contains(kind)?'replace':selectionMode,'points':points.map((p)=>[p.dx,p.dy]).toList(),'tolerance':tolerance});}
 
-  Future<Uint8List> png() async {await finishCurve();
+  Future<void> finishCurve() async {
+    if (hasCurve) {
+      await curveAction('confirm');
+    }
+  }
+
+  Future<void> curveAction(
+    String action, {
+    Offset? point,
+    double radius = 12,
+    double value = 0,
+  }) async {
+    final args = {
+      'action': action,
+      'x': point?.dx ?? 0,
+      'y': point?.dy ?? 0,
+      'radius': radius,
+      'value': value,
+      'color': color.toARGB32(),
+      'size': size,
+      'opacity': opacity,
+    };
+    if (action == 'confirm') {
+      await edit('curve', args);
+    } else {
+      await command('curve', args);
+    }
+  }
+
+  Future<void> chooseBrush(int id) async {
+    await finishCurve();
+    await command('brush_configure', {'id': id});
+    brushId = id;
+    tool = 'Pincel';
+    notifyListeners();
+  }
+
+  Future<void> selectRegion(String kind, List<Offset> points) async {
+    await command('selection', {
+      'kind': kind,
+      'mode': ['all', 'none', 'invert'].contains(kind)
+          ? 'replace'
+          : selectionMode,
+      'points': points.map((p) => [p.dx, p.dy]).toList(),
+      'tolerance': tolerance,
+    });
+  }
+
+  Future<Uint8List> png() async {
+    await finishCurve();
     final data = await engine.bytes('render', {
       'handle': handle,
       'width': width,
@@ -165,7 +251,9 @@ class EditorController extends ChangeNotifier {
   Future<void> layer(String action, int index, [Object? value]) =>
       edit('layer', {'action': action, 'index': index, 'value': value});
   void settings({String? selected, Color? ink, double? width, double? alpha}) {
-    if(selected!=null&&selected!=tool&&hasCurve){unawaited(finishCurve().catchError((Object _){}));}
+    if (selected != null && selected != tool && hasCurve) {
+      unawaited(finishCurve().catchError((Object _) {}));
+    }
     tool = selected ?? tool;
     color = ink ?? color;
     size = width ?? size;
@@ -173,22 +261,83 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> stroke(Offset a,Offset b,double pressure,{Offset cloneOffset=Offset.zero}) {
-    final args=<String,dynamic>{'x0':a.dx,'y0':a.dy,'x1':b.dx,'y1':b.dy,'size':tool=='Lápiz'?1:size,'color':color.toARGB32(),'opacity':opacity,'pressure':pressure,'eraser':tool=='Borrador','hard':tool=='Lápiz'};
-    if(tool=='Tampón'||tool=='Recoloración'){return edit('sampled_stroke',{...args,'size':size*pressure.clamp(0.1,1.0),'clone':tool=='Tampón','dx':cloneOffset.dx.round(),'dy':cloneOffset.dy.round(),'tolerance':tolerance});}
-    if(tool=='Pincel'&&brushId!=0){return edit('tip_stroke',args);}
-    return edit('stroke',{...args,'size':tool=='Lápiz'?1:size*pressure.clamp(0.1,1.0)});
+  Future<void> stroke(
+    Offset a,
+    Offset b,
+    double pressure, {
+    Offset cloneOffset = Offset.zero,
+  }) {
+    final args = <String, dynamic>{
+      'x0': a.dx,
+      'y0': a.dy,
+      'x1': b.dx,
+      'y1': b.dy,
+      'size': tool == 'Lápiz' ? 1 : size,
+      'color': color.toARGB32(),
+      'opacity': opacity,
+      'pressure': pressure,
+      'eraser': tool == 'Borrador',
+      'hard': tool == 'Lápiz',
+    };
+    if (tool == 'Tampón' || tool == 'Recoloración') {
+      return edit('sampled_stroke', {
+        ...args,
+        'size': size * pressure.clamp(0.1, 1.0),
+        'clone': tool == 'Tampón',
+        'dx': cloneOffset.dx.round(),
+        'dy': cloneOffset.dy.round(),
+        'tolerance': tolerance,
+      });
+    }
+    if (tool == 'Pincel' && brushId != 0) {
+      return edit('tip_stroke', args);
+    }
+    return edit('stroke', {
+      ...args,
+      'size': tool == 'Lápiz' ? 1 : size * pressure.clamp(0.1, 1.0),
+    });
   }
+
   Future<void>? _moving;
-  Map<String,dynamic>? _nextMove;
-  Future<void> previewMove(Offset delta,{required bool pixels}) {
-    _nextMove={'dx':delta.dx.round(),'dy':delta.dy.round(),'pixels':pixels};
-    if(_moving!=null){return _moving!;}
-    final done=Completer<void>();_moving=done.future;
-    unawaited(() async {try{while(_nextMove!=null){final args=_nextMove!;_nextMove=null;await command('move_preview',args);scheduleFrame();}done.complete();}catch(e,s){done.completeError(e,s);}finally{_moving=null;}}());
+  Map<String, dynamic>? _nextMove;
+  Future<void> previewMove(Offset delta, {required bool pixels}) {
+    _nextMove = {
+      'dx': delta.dx.round(),
+      'dy': delta.dy.round(),
+      'pixels': pixels,
+    };
+    if (_moving != null) {
+      return _moving!;
+    }
+    final done = Completer<void>();
+    _moving = done.future;
+    unawaited(() async {
+      try {
+        while (_nextMove != null) {
+          final args = _nextMove!;
+          _nextMove = null;
+          await command('move_preview', args);
+          scheduleFrame();
+        }
+        done.complete();
+      } catch (e, s) {
+        done.completeError(e, s);
+      } finally {
+        _moving = null;
+      }
+    }());
     return done.future;
   }
-  Future<void> finishMove()async{if(_moving!=null){await _moving;}await command('end');dirty=true;scheduleFrame();}
+
+  Future<void> finishMove() async {
+    if (_moving != null) {
+      await _moving;
+    }
+    await command('end');
+    dirty = true;
+    scheduleFrame();
+  }
+
   void scheduleFrame() {
     _requested = true;
     _timer ??= Timer(const Duration(milliseconds: 24), () {
@@ -204,7 +353,7 @@ class EditorController extends ChangeNotifier {
     }
     _rendering = true;
     _requested = false;
-    final renderingHandle=handle;
+    final renderingHandle = handle;
     try {
       final scale = (1536 / width).clamp(0.0, 1.0).clamp(0.0, 1536 / height);
       final w = (width * scale).round().clamp(1, 1536),
@@ -215,7 +364,7 @@ class EditorController extends ChangeNotifier {
         'height': h,
       });
       final next = await _decode(data, w, h);
-      if (_disposed||renderingHandle!=handle) {
+      if (_disposed || renderingHandle != handle) {
         next.dispose();
         return;
       }

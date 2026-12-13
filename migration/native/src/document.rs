@@ -409,6 +409,28 @@ impl Document {
                 self.state.layers[index].name =
                     value.as_str().unwrap_or("Capa").chars().take(256).collect()
             }
+            "merge_down" if index > 0 => {
+                let upper = self.state.layers[index].clone();
+                let lower = &mut self.state.layers[index - 1];
+                let lo = if lower.visible { lower.opacity } else { 0. };
+                let up = if upper.visible { upper.opacity } else { 0. };
+                for y in 0..self.height {
+                    for x in 0..self.width {
+                        let bottom = composite(lower.pixels.get(x, y), 0, lo, 0);
+                        lower.pixels.set(
+                            x,
+                            y,
+                            composite(upper.pixels.get(x, y), bottom, up, upper.mode),
+                        );
+                    }
+                }
+                lower.opacity = 1.;
+                lower.visible = true;
+                lower.mode = 0;
+                lower.extras = Arc::new(vec![]);
+                self.state.layers.remove(index);
+                self.state.active = index - 1;
+            }
             "clear" => {
                 self.state.layers[index].pixels.fill(0);
                 self.state.layers[index].extras = Arc::new(vec![]);

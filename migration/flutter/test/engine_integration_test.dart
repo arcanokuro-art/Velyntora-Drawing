@@ -51,22 +51,62 @@ void main() {
     expect(undone.sublist(p, p + 4), [255, 255, 255, 255]);
   });
   test('new tools travel through the real Rust FFI with masks and editable geometry', () async {
-    final engine=await EngineWorker.start();addTearDown(engine.dispose);
-    final created=await engine.command({'op':'new','width':64,'height':64});final h=created['handle'] as int;
-    Future<Map<String,dynamic>> call(String op,[Map<String,dynamic> args=const {}])=>engine.command({'op':op,'handle':h,...args});
-    final catalogue=await call('brush_catalogue');expect((catalogue['presets'] as List).length,34);
-    await call('selection',{'kind':'rectangle','points':[[16,16],[48,48]],'mode':'replace'});
-    await call('brush_configure',{'id':100});await call('begin');
-    await call('tip_stroke',{'x0':0,'y0':32,'x1':63,'y1':32,'size':20,'pressure':1,'opacity':1,'color':0xff000000});await call('end');
-    expect((await call('pick',{'x':8,'y':32}))['color'],0xffffffff);
-    expect((await call('pick',{'x':32,'y':32}))['color'],isNot(0xffffffff));
-    await call('adjust',{'kind':'invert'});await call('effect',{'kind':0,'amount':3});
-    expect((await call('pick',{'x':8,'y':32}))['color'],0xffffffff);
-    await call('selection',{'kind':'none'});
-    await call('curve',{'action':'down','x':4,'y':8});await call('curve',{'action':'move','x':56,'y':50});
-    final info=await call('curve',{'action':'up','x':56,'y':50});expect(info['curve'],isNotNull);
-    final confirmed=await call('curve',{'action':'confirm','size':4,'color':0xff0080ff});expect(confirmed['curve'],isNull);
-    final undone=await call('undo');expect(undone['curve'],isNotNull);
+    final engine = await EngineWorker.start();
+    addTearDown(engine.dispose);
+    final created = await engine.command({
+      'op': 'new',
+      'width': 64,
+      'height': 64,
+    });
+    final h = created['handle'] as int;
+    Future<Map<String, dynamic>> call(
+      String op, [
+      Map<String, dynamic> args = const {},
+    ]) => engine.command({'op': op, 'handle': h, ...args});
+    final catalogue = await call('brush_catalogue');
+    expect((catalogue['presets'] as List).length, 34);
+    await call('selection', {
+      'kind': 'rectangle',
+      'points': [
+        [16, 16],
+        [48, 48],
+      ],
+      'mode': 'replace',
+    });
+    await call('brush_configure', {'id': 100});
+    await call('begin');
+    await call('tip_stroke', {
+      'x0': 0,
+      'y0': 32,
+      'x1': 63,
+      'y1': 32,
+      'size': 20,
+      'pressure': 1,
+      'opacity': 1,
+      'color': 0xff000000,
+    });
+    await call('end');
+    expect((await call('pick', {'x': 8, 'y': 32}))['color'], 0xffffffff);
+    expect(
+      (await call('pick', {'x': 32, 'y': 32}))['color'],
+      isNot(0xffffffff),
+    );
+    await call('adjust', {'kind': 'invert'});
+    await call('effect', {'kind': 0, 'amount': 3});
+    expect((await call('pick', {'x': 8, 'y': 32}))['color'], 0xffffffff);
+    await call('selection', {'kind': 'none'});
+    await call('curve', {'action': 'down', 'x': 4, 'y': 8});
+    await call('curve', {'action': 'move', 'x': 56, 'y': 50});
+    final info = await call('curve', {'action': 'up', 'x': 56, 'y': 50});
+    expect(info['curve'], isNotNull);
+    final confirmed = await call('curve', {
+      'action': 'confirm',
+      'size': 4,
+      'color': 0xff0080ff,
+    });
+    expect(confirmed['curve'], isNull);
+    final undone = await call('undo');
+    expect(undone['curve'], isNotNull);
   });
   test(
     'invalid engine request returns a Dart exception instead of crashing',

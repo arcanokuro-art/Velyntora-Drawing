@@ -270,3 +270,20 @@ fn move_preview_uses_original_pixels_and_commits_a_single_undo() {
     assert_eq!(d.pixel(0, 0), 0xffff0000);
     assert_eq!(d.pixel(5, 0), 0);
 }
+#[test]
+fn merge_down_matches_visible_pair_and_undo_preserves_original_layers() {
+    let mut d = Document::new(2, 2).unwrap();
+    d.state.layers[0].pixels.fill(0x80ff0000);
+    d.state.layers[0].opacity = 0.6;
+    d.layer_command("add", 0, &json!(null)).unwrap();
+    d.state.layers[1].pixels.fill(0x900000ff);
+    d.state.layers[1].opacity = 0.7;
+    d.state.layers[1].mode = 8;
+    let before = d.pixel(0, 0);
+    d.layer_command("merge_down", 1, &json!(null)).unwrap();
+    assert_eq!(d.pixel(0, 0), before);
+    assert_eq!(d.state.layers.len(), 1);
+    d.undo();
+    assert_eq!(d.state.layers.len(), 2);
+    assert_eq!(d.pixel(0, 0), before);
+}

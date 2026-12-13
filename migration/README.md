@@ -16,7 +16,7 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 
 - [x] Crear lienzo hasta 6000×6000, pincel redondo con borde suavizado y presión, lápiz, borrador.
 - [x] Cubeta contigua con tolerancia, cuentagotas, línea recta, rectángulo, elipse y degradado a transparente.
-- [x] Capas, visibilidad, opacidad, duplicación, orden y eliminación. Los 16 modos de mezcla se comparan con 1024 resultados del motor C++ original.
+- [x] Capas, visibilidad, opacidad, duplicación, nombres, combinación con la inferior, orden y eliminación. Los 16 modos de mezcla se comparan con 1024 resultados del motor C++ original.
 - [x] Deshacer/rehacer por transacción, cancelar trazos. Límite temporal explícito: 128 estados; falta presupuesto adaptativo y almacenamiento en disco.
 - [x] Lectura VLYCORE v1–v4, escritura compatible; metadatos originales de imagen/texto se preservan hasta editar/rasterizar esa capa.
 - [x] Importar imágenes mediante los codecs Flutter y exportar PNG a resolución completa.
