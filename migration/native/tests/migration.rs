@@ -142,3 +142,56 @@ fn flutter_output_premultiplies_without_changing_project_pixels() {
         [128, 0, 0, 128]
     );
 }
+
+#[test]
+fn cached_preview_matches_full_render_after_edit_undo_and_layer_changes() {
+    let mut d = Document::new(96, 64).unwrap();
+    let mut cached = vec![0; 96 * 64 * 4];
+    let mut full = cached.clone();
+    for step in 0..10 {
+        d.preview_rgba(&mut cached, 96, 64);
+        d.rgba(&mut full);
+        assert_eq!(cached, full, "step {step}");
+        match step {
+            0 => {
+                d.begin();
+                d.stroke(2., 2., 80., 40., 8., 0xff000000, 1., false, false)
+                    .unwrap();
+                d.end();
+            }
+            1 => {
+                d.layer_command("add", 0, &serde_json::Value::Null).unwrap();
+            }
+            2 => {
+                d.begin();
+                d.stroke(50., 20., 85., 28., 3., 0xff00ff00, 0.5, false, false)
+                    .unwrap();
+                d.end();
+            }
+            3 => d
+                .layer_command("visible", 1, &serde_json::json!(false))
+                .unwrap(),
+            4 => d.undo(),
+            5 => d.redo(),
+            6 => d
+                .layer_command("opacity", 0, &serde_json::json!(0.4))
+                .unwrap(),
+            7 => {
+                d.begin();
+                d.stroke(1., 1., 2., 2., 5., 0xffff0000, 1., false, false)
+                    .unwrap();
+                d.cancel();
+            }
+            _ => d.undo(),
+        }
+    }
+    let mut small = vec![0; 31 * 23 * 4];
+    d.preview_rgba(&mut small, 31, 23);
+    for y in 0..23 {
+        for x in 0..31 {
+            let expected =
+                velyntora_engine::pixels::premultiplied_rgba(d.pixel(x * 96 / 31, y * 64 / 23));
+            assert_eq!(&small[(y * 31 + x) * 4..(y * 31 + x + 1) * 4], &expected);
+        }
+    }
+}

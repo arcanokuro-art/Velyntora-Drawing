@@ -134,6 +134,7 @@ fn call(v: Value) -> Result<Value, String> {
                     return Err("Figura todavía no migrada".into());
                 }
             }
+            d.mark_all();
             d.end();
         }
         "bucket" => {
@@ -290,6 +291,7 @@ pub unsafe extern "C" fn vly_import(h: u64, data: *const u8, len: usize) -> i32 
         let p = ((c[3] as u32) << 24) | ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | c[2] as u32;
         layer.pixels.set(i % d.width, i / d.width, p);
     }
+    d.mark_all();
     d.end();
     1
 }
@@ -301,18 +303,13 @@ pub unsafe extern "C" fn vly_preview(h: u64, out: *mut u8, width: usize, height:
     if out.is_null() || width == 0 || height == 0 || width > 2048 || height > 2048 {
         return 0;
     }
-    let Ok(r) = registry().lock() else {
+    let Ok(mut r) = registry().lock() else {
         return 0;
     };
-    let Some(d) = r.docs.get(&h) else {
+    let Some(d) = r.docs.get_mut(&h) else {
         return 0;
     };
     let output = unsafe { std::slice::from_raw_parts_mut(out, width * height * 4) };
-    for (i, p) in output.chunks_exact_mut(4).enumerate() {
-        let x = (i % width) * d.width / width;
-        let y = (i / width) * d.height / height;
-        let c = d.pixel(x, y);
-        p.copy_from_slice(&crate::pixels::premultiplied_rgba(c));
-    }
+    d.preview_rgba(output, width, height);
     d.revision
 }

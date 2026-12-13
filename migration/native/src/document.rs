@@ -14,6 +14,11 @@ pub struct State {
     pub layers: Vec<Layer>,
     pub active: usize,
 }
+struct Preview {
+    width: usize,
+    height: usize,
+    rgba: Vec<u8>,
+}
 pub struct Document {
     pub width: usize,
     pub height: usize,
@@ -23,6 +28,8 @@ pub struct Document {
     undo: Vec<State>,
     redo: Vec<State>,
     pending: Option<State>,
+    preview: Option<Preview>,
+    dirty: Option<(usize, usize, usize, usize)>,
 }
 impl Document {
     pub fn new(w: usize, h: usize) -> Result<Self, String> {
@@ -48,6 +55,8 @@ impl Document {
             undo: vec![],
             redo: vec![],
             pending: None,
+            preview: None,
+            dirty: Some((0, 0, w, h)),
         })
     }
     pub fn begin(&mut self) {
@@ -68,6 +77,7 @@ impl Document {
     pub fn cancel(&mut self) {
         if let Some(old) = self.pending.take() {
             self.state = old;
+            self.mark_all();
             self.revision += 1;
         }
     }
@@ -76,6 +86,7 @@ impl Document {
         if let Some(s) = self.undo.pop() {
             self.redo.push(self.state.clone());
             self.state = s;
+            self.mark_all();
             self.revision += 1;
         }
     }
@@ -83,6 +94,7 @@ impl Document {
         if let Some(s) = self.redo.pop() {
             self.undo.push(self.state.clone());
             self.state = s;
+            self.mark_all();
             self.revision += 1;
         }
     }
@@ -98,11 +110,76 @@ impl Document {
                 composite(l.pixels.get(x, y), dst, l.opacity, l.mode)
             })
     }
+    pub fn mark_all(&mut self) {
+        self.dirty = Some((0, 0, self.width, self.height));
+    }
+    fn mark_region(&mut self, rect: (usize, usize, usize, usize)) {
+        self.dirty = Some(match self.dirty {
+            Some(old) => (
+                old.0.min(rect.0),
+                old.1.min(rect.1),
+                old.2.max(rect.2),
+                old.3.max(rect.3),
+            ),
+            None => rect,
+        });
+    }
     pub fn rgba(&self, out: &mut [u8]) {
+        let layers: Vec<_> = self
+            .state
+            .layers
+            .iter()
+            .filter(|l| l.visible && !l.pixels.transparent())
+            .collect();
         for (i, p) in out.chunks_exact_mut(4).enumerate() {
-            let c = self.pixel(i % self.width, i / self.width);
+            let x = i % self.width;
+            let y = i / self.width;
+            let c = layers.iter().fold(0, |dst, l| {
+                composite(l.pixels.get(x, y), dst, l.opacity, l.mode)
+            });
             p.copy_from_slice(&crate::pixels::premultiplied_rgba(c));
         }
+    }
+    /// Cache only the bounded preview, updating the document region touched by edits.
+    pub fn preview_rgba(&mut self, out: &mut [u8], width: usize, height: usize) {
+        let mut cache = self
+            .preview
+            .take()
+            .filter(|p| p.width == width && p.height == height);
+        if cache.is_none() {
+            cache = Some(Preview {
+                width,
+                height,
+                rgba: vec![0; width * height * 4],
+            });
+            self.mark_all();
+        }
+        let mut cache = cache.unwrap();
+        if let Some((left, top, right, bottom)) = self.dirty.take() {
+            let x0 = (left * width / self.width).min(width);
+            let y0 = (top * height / self.height).min(height);
+            let x1 = (right * width).div_ceil(self.width).min(width);
+            let y1 = (bottom * height).div_ceil(self.height).min(height);
+            let layers: Vec<_> = self
+                .state
+                .layers
+                .iter()
+                .filter(|l| l.visible && !l.pixels.transparent())
+                .collect();
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let dx = x * self.width / width;
+                    let dy = y * self.height / height;
+                    let c = layers.iter().fold(0, |dst, l| {
+                        composite(l.pixels.get(dx, dy), dst, l.opacity, l.mode)
+                    });
+                    let i = (y * width + x) * 4;
+                    cache.rgba[i..i + 4].copy_from_slice(&crate::pixels::premultiplied_rgba(c));
+                }
+            }
+        }
+        out.copy_from_slice(&cache.rgba);
+        self.preview = Some(cache);
     }
     fn raster(&mut self) -> &mut Pixels {
         let l = &mut self.state.layers[self.state.active];
@@ -136,6 +213,12 @@ impl Document {
         let radius = size / 2.;
         let w = self.width as i32;
         let h = self.height as i32;
+        self.mark_region((
+            (x0.min(x1) - radius - 1.).floor().clamp(0., w as f32) as usize,
+            (y0.min(y1) - radius - 1.).floor().clamp(0., h as f32) as usize,
+            (x0.max(x1) + radius + 2.).ceil().clamp(0., w as f32) as usize,
+            (y0.max(y1) + radius + 2.).ceil().clamp(0., h as f32) as usize,
+        ));
         let p = self.raster();
         for y in ((y0.min(y1) - radius - 1.).floor() as i32).max(0)
             ..=((y0.max(y1) + radius + 1.).ceil() as i32).min(h - 1)
@@ -183,6 +266,7 @@ impl Document {
         }
         let w = self.width;
         let h = self.height;
+        self.mark_all();
         let p = self.raster();
         let target = p.get(x, y);
         if target == color {
@@ -295,6 +379,7 @@ impl Document {
                 return Err("Operación de capa no disponible".into());
             }
         }
+        self.mark_all();
         self.end();
         Ok(())
     }

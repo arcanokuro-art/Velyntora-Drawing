@@ -1,11 +1,56 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'editor/controller.dart';
 import 'editor/workspace.dart';
 import 'engine/worker.dart';
 
-void main() {
+Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (arguments.contains('--smoke-test')) {
+    EngineWorker? engine;
+    try {
+      engine = await EngineWorker.start();
+      final created = await engine.command({
+        'op': 'new',
+        'width': 32,
+        'height': 32,
+      });
+      final handle = created['handle'] as int;
+      await engine.command({'op': 'begin', 'handle': handle});
+      await engine.command({
+        'op': 'stroke',
+        'handle': handle,
+        'x0': 2,
+        'y0': 16,
+        'x1': 30,
+        'y1': 16,
+        'size': 4,
+        'color': 0xff0080ff,
+      });
+      await engine.command({'op': 'end', 'handle': handle});
+      final pixels = await engine.bytes('render', {
+        'handle': handle,
+        'width': 32,
+        'height': 32,
+      });
+      final i = (16 * 32 + 16) * 4;
+      if (pixels[i] != 0 ||
+          pixels[i + 1] != 128 ||
+          pixels[i + 2] != 255 ||
+          pixels[i + 3] != 255) {
+        throw StateError('El paquete no dibuja correctamente');
+      }
+      engine.dispose();
+      stdout.writeln('VELYNTORA_SMOKE_OK');
+      exit(0);
+    } catch (e) {
+      engine?.dispose();
+      stderr.writeln(e);
+      exit(1);
+    }
+  }
   runApp(const VelyntoraApp());
 }
 

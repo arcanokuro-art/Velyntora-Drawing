@@ -25,6 +25,7 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   adaptive_icon_background: '#000000'
   adaptive_icon_foreground: assets/icon.png
+  adaptive_icon_foreground_inset: 9
   windows:
     generate: true
     icon_size: 256

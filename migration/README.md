@@ -8,6 +8,7 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 
 - `native`: motor Rust independiente de Android; teselas dispersas de 64×64 con copy-on-write para historial. C ABI con propiedad explícita de memoria y handles validados.
 - `flutter`: interfaz Dart/Flutter compartida; menús superiores, herramientas izquierda, capas derecha, lienzo central, paleta y estado inferiores.
+- La vista previa mantiene una caché y recompone únicamente la región modificada por cada trazo.
 - `flutter/lib/engine`: FFI ejecutada en un isolate dedicado. Se transfieren comandos y vistas limitadas a 1536 por lado, nunca imágenes 6000×6000 por cada evento del lápiz. La exportación sí procesa resolución completa.
 - `scripts/build_native.py`: empaquetado del motor real para cada plataforma.
 
@@ -19,13 +20,14 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [x] Deshacer/rehacer por transacción, cancelar trazos. Límite temporal explícito: 128 estados; falta presupuesto adaptativo y almacenamiento en disco.
 - [x] Lectura VLYCORE v1–v4, escritura compatible; metadatos originales de imagen/texto se preservan hasta editar/rasterizar esa capa.
 - [x] Importar imágenes mediante los codecs Flutter y exportar PNG a resolución completa.
-- [x] Pruebas Rust de compatibilidad binaria, truncamiento, composición alfa y undo; integración Flutter con el motor real y distribución de pantalla grande/estrecha.
+- [x] Pruebas Rust de compatibilidad binaria, truncamiento, composición alfa, caché de regiones y undo; integración Flutter con el motor real y distribución de pantalla grande/estrecha. El workflow arranca el ejecutable Linux empaquetado y comprueba un trazo a través del FFI real.
 - [ ] Migrar catálogo completo y dinámica de pinceles, especialmente mezcla/acuarela/óleo.
 - [ ] Línea/curva editable con esquinas del editor original. La herramienta «Línea» de la prueba es exclusivamente recta.
 - [ ] Selecciones rectangular/elíptica/lazo/varita, mover píxeles/selección, tampón y recoloración.
 - [ ] Texto editable y transformación no destructiva de imágenes.
 - [ ] Resto de efectos, ajustes y formatos (ORA, JPEG/WebP exportación, PDF, impresión, etc.).
 - [ ] MI-GAN, recuperación automática, administración de memoria y pruebas físicas de lápiz/gestos.
+- [ ] Migrar la pantalla de inicio original y sus accesos de creación/apertura.
 - [ ] Diseño nuevo para celulares: deliberadamente pospuesto por decisión del usuario.
 - [ ] Validación funcional y rendimiento en equipos reales de las seis familias de dispositivos.
 

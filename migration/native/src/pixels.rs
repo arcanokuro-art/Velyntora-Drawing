@@ -36,6 +36,9 @@ impl Pixels {
             .or_insert_with(|| Arc::new([self.default; AREA]));
         Arc::make_mut(t)[(y % SIDE) * SIDE + x % SIDE] = color;
     }
+    pub fn transparent(&self) -> bool {
+        self.default == 0 && self.tiles.is_empty()
+    }
     pub fn fill(&mut self, color: u32) {
         self.default = color;
         self.tiles.clear();
