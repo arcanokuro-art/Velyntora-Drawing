@@ -78,6 +78,9 @@ impl Document {
     pub fn begin(&mut self) {
         if self.pending.is_none() {
             self.pending = Some(self.state.clone());
+            if self.state.curve.is_none() {
+                self.curve_session = crate::curve::CurveSession::default();
+            }
             self.brush.reset();
             self.stroke_coverage = None;
             self.sampled_target = None;

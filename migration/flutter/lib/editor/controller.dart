@@ -329,6 +329,13 @@ class EditorController extends ChangeNotifier {
     return done.future;
   }
 
+  Future<void> cancelMove() async {
+    _nextMove = null;
+    if (_moving != null) await _moving;
+    await command('cancel');
+    scheduleFrame();
+  }
+
   Future<void> finishMove() async {
     if (_moving != null) {
       await _moving;

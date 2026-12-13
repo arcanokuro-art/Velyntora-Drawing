@@ -99,6 +99,8 @@ class _DrawingCanvasState extends State<DrawingCanvas>
     if (drawingPointer != null) {
       if (c.tool == 'Línea/curva') {
         unawaited(guard(c.curveAction('abort')));
+      } else if (c.tool == 'Mover píxeles' || c.tool == 'Mover selección') {
+        unawaited(guard(c.cancelMove()));
       } else {
         unawaited(guard(c.command('cancel')));
         c.scheduleFrame();
