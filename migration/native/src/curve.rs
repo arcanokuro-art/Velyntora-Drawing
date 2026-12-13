@@ -121,6 +121,23 @@ impl Document {
             if self.curve_session.undo.len() > 128 {
                 self.curve_session.undo.remove(0);
             }
+            while self.curve_session.undo.len() > 1
+                && self
+                    .curve_session
+                    .undo
+                    .iter()
+                    .flatten()
+                    .map(|g| {
+                        g.lines
+                            .iter()
+                            .map(|l| l.nodes.len() * std::mem::size_of::<Node>())
+                            .sum::<usize>()
+                    })
+                    .sum::<usize>()
+                    > 32 * 1024 * 1024
+            {
+                self.curve_session.undo.remove(0);
+            }
             self.curve_session.redo.clear();
         }
     }

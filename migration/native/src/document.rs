@@ -39,6 +39,8 @@ pub struct Document {
     pub(crate) sampled_target: Option<u32>,
     preview: Option<Preview>,
     dirty: Option<(usize, usize, usize, usize)>,
+    history_budget: usize,
+    history_estimate: usize,
 }
 impl Document {
     pub fn new(w: usize, h: usize) -> Result<Self, String> {
@@ -62,6 +64,8 @@ impl Document {
                 curve: None,
             },
             revision: 1,
+            history_budget: 128 * 1024 * 1024,
+            history_estimate: 0,
             project_version: 2,
             undo: vec![],
             redo: vec![],
@@ -74,6 +78,51 @@ impl Document {
             preview: None,
             dirty: Some((0, 0, w, h)),
         })
+    }
+    fn state_bytes(state: &State, seen: &mut std::collections::HashSet<usize>) -> usize {
+        let mut bytes = 0;
+        for layer in &state.layers {
+            bytes += layer.name.capacity() + std::mem::size_of::<Layer>();
+            bytes += layer.pixels.account(seen);
+            if seen.insert(Arc::as_ptr(&layer.extras) as usize) {
+                bytes += layer.extras.len();
+            }
+        }
+        if let Some(selection) = &state.selection {
+            bytes += selection.account(seen);
+        }
+        if let Some(curve) = &state.curve {
+            bytes += curve
+                .lines
+                .iter()
+                .map(|line| line.nodes.capacity() * std::mem::size_of::<crate::curve::Node>())
+                .sum::<usize>();
+        }
+        bytes
+    }
+    fn history_bytes(&self) -> usize {
+        let mut seen = std::collections::HashSet::new();
+        Self::state_bytes(&self.state, &mut seen);
+        self.undo
+            .iter()
+            .chain(self.redo.iter())
+            .map(|state| Self::state_bytes(state, &mut seen))
+            .sum()
+    }
+    fn trim_history(&mut self) {
+        self.history_estimate = self.history_bytes();
+        while self.history_estimate > self.history_budget && self.undo.len() + self.redo.len() > 1 {
+            if !self.undo.is_empty() {
+                self.undo.remove(0);
+            } else {
+                self.redo.remove(0);
+            }
+            self.history_estimate = self.history_bytes();
+        }
+    }
+    pub fn set_history_budget(&mut self, bytes: usize) {
+        self.history_budget = bytes.clamp(16 * 1024, 1024 * 1024 * 1024);
+        self.trim_history();
     }
     pub fn begin(&mut self) {
         if self.pending.is_none() {
@@ -93,6 +142,7 @@ impl Document {
                 self.undo.remove(0);
             }
             self.redo.clear();
+            self.trim_history();
             self.revision += 1;
         }
     }
@@ -117,6 +167,7 @@ impl Document {
         if let Some(s) = self.undo.pop() {
             self.redo.push(self.state.clone());
             self.state = s;
+            self.trim_history();
             self.mark_all();
             self.revision += 1;
         }
@@ -132,12 +183,13 @@ impl Document {
         if let Some(s) = self.redo.pop() {
             self.undo.push(self.state.clone());
             self.state = s;
+            self.trim_history();
             self.mark_all();
             self.revision += 1;
         }
     }
     pub fn info(&self) -> Value {
-        json!({"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty()||!self.curve_session.undo.is_empty(),"redo":!self.redo.is_empty()||!self.curve_session.redo.is_empty(),"curve":self.curve_info(),"selection":self.selection_info(),"clipboard":self.clipboard.is_some(),"object":self.object_info(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
+        json!({"history_bytes":self.history_estimate,"history_budget":self.history_budget,"undo_steps":self.undo.len(),"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty()||!self.curve_session.undo.is_empty(),"redo":!self.redo.is_empty()||!self.curve_session.redo.is_empty(),"curve":self.curve_info(),"selection":self.selection_info(),"clipboard":self.clipboard.is_some(),"object":self.object_info(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
     }
     pub fn pixel(&self, x: usize, y: usize) -> u32 {
         self.state

@@ -26,6 +26,11 @@ jobs:
           flutter analyze
           VELYNTORA_ENGINE="$GITHUB_WORKSPACE/migration/native/target/release/libvelyntora_engine.so" flutter test
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-dependency-lock
+          path: migration/flutter/pubspec.lock
+      - uses: actions/upload-artifact@v4
         with:
           name: tablet-workspace-review
           path: migration/flutter/build/review/tablet-workspace.png

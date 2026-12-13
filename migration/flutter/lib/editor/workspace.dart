@@ -156,7 +156,7 @@ class _WorkspaceState extends State<Workspace> {
       mimeType: png ? 'image/png' : 'application/octet-stream',
     );
     if (uri != null) {
-      if (!png) c.saved(uri.pathSegments.last);
+      if (!png) c.saved(uri.pathSegments.last, epoch: c.lastSavedSnapshotEpoch);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Archivo guardado')));
@@ -583,7 +583,12 @@ class _WorkspaceState extends State<Workspace> {
                       return Row(
                         children: [
                           SizedBox(width: wide ? 184 : 66, child: _tools(wide)),
-                          Expanded(child: DrawingCanvas(controller: c)),
+                          Expanded(
+                            child: AbsorbPointer(
+                              absorbing: busy,
+                              child: DrawingCanvas(controller: c),
+                            ),
+                          ),
                           if (wide) SizedBox(width: 224, child: _layers()),
                         ],
                       );
@@ -1067,6 +1072,14 @@ class _WorkspaceState extends State<Workspace> {
         Text('${c.width} × ${c.height} px'),
         const SizedBox(width: 18),
         Text('${c.layers.length} capas'),
+        if (c.recoveryError != null)
+          const Padding(
+            padding: EdgeInsets.only(left: 12),
+            child: Tooltip(
+              message: 'No se pudo actualizar la copia de recuperación. Guarda el proyecto manualmente.',
+              child: Icon(Icons.warning_amber, size: 16),
+            ),
+          ),
         const Spacer(),
         const Flexible(
           child: Text(

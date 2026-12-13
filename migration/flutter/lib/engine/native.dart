@@ -117,7 +117,7 @@ class NativeEngine {
           jsonDecode(result.toDartString()) as Map<String, dynamic>;
       if (response['ok'] != true) throw StateError(response['error'] as String);
       final data = response['data'] as Map<String, dynamic>;
-      if (command['op'] == 'new') {
+      if (command['op'] == 'new' || command['op'] == 'recover') {
         _owned.add(data['handle'] as int);
       }
       if (command['op'] == 'close') {

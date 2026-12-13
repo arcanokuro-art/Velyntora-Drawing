@@ -1,13 +1,14 @@
 use std::{collections::BTreeMap, sync::Arc};
 const SIDE: usize = 64;
 const AREA: usize = SIDE * SIDE;
+type TileIndex = BTreeMap<(usize, usize), Arc<[u32; AREA]>>;
 /// Sparse copy-on-write tiles: history shares all tiles untouched by an edit.
 #[derive(Clone, Debug)]
 pub struct Pixels {
     pub width: usize,
     pub height: usize,
     pub default: u32,
-    tiles: BTreeMap<(usize, usize), Arc<[u32; AREA]>>,
+    tiles: Arc<TileIndex>,
 }
 impl Pixels {
     pub fn new(width: usize, height: usize, default: u32) -> Self {
@@ -15,7 +16,7 @@ impl Pixels {
             width,
             height,
             default,
-            tiles: BTreeMap::new(),
+            tiles: Arc::new(BTreeMap::new()),
         }
     }
     pub fn get(&self, x: usize, y: usize) -> u32 {
@@ -30,18 +31,29 @@ impl Pixels {
         if x >= self.width || y >= self.height || self.get(x, y) == color {
             return;
         }
-        let t = self
-            .tiles
+        let t = Arc::make_mut(&mut self.tiles)
             .entry((x / SIDE, y / SIDE))
             .or_insert_with(|| Arc::new([self.default; AREA]));
         Arc::make_mut(t)[(y % SIDE) * SIDE + x % SIDE] = color;
+    }
+    pub(crate) fn account(&self, seen: &mut std::collections::HashSet<usize>) -> usize {
+        if !seen.insert(Arc::as_ptr(&self.tiles) as usize) {
+            return 0;
+        }
+        let mut bytes = self.tiles.len() * 64;
+        for tile in self.tiles.values() {
+            if seen.insert(Arc::as_ptr(tile) as usize) {
+                bytes += AREA * 4;
+            }
+        }
+        bytes
     }
     pub fn transparent(&self) -> bool {
         self.default == 0 && self.tiles.is_empty()
     }
     pub fn fill(&mut self, color: u32) {
         self.default = color;
-        self.tiles.clear();
+        self.tiles = Arc::new(BTreeMap::new());
     }
 }
 fn lum(c: [f64; 3]) -> f64 {

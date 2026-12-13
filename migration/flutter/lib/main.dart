@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -96,9 +97,62 @@ class _BootstrapState extends State<_Bootstrap> {
         return;
       }
       setState(() => controller = c);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(setupRecovery(c));
+      });
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     }
+  }
+
+  Future<void> setupRecovery(EditorController c) async {
+    final available = await c.initializeRecovery();
+    if (!mounted) return;
+    if (available) {
+      final restore = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: const Text('Recuperar trabajo anterior'),
+            content: const Text(
+              'Hay una copia de recuperación de una sesión anterior. Puedes recuperar el proyecto y sus curvas pendientes o descartar estas copias.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Descartar copias'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Recuperar'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (restore == true) {
+        try {
+          await c.restoreRecovery();
+        } catch (e) {
+          c.recoveryError = e.toString();
+          c.settings();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('No se pudieron recuperar las copias: $e'),
+              ),
+            );
+          }
+          return;
+        }
+      } else {
+        await c.clearRecovery();
+      }
+    }
+    if (mounted) c.startRecovery();
   }
 
   @override

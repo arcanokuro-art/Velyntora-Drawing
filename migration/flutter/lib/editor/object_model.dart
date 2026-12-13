@@ -88,6 +88,7 @@ class ObjectDraft {
       ],
     };
     final record = ui.PictureRecorder();
+    Canvas(record);
     final pic = record.endRecording();
     final seed = await pic.toImage(1, 1);
     pic.dispose();

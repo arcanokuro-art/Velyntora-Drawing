@@ -4,6 +4,8 @@ import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'recovery_store.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/worker.dart';
@@ -48,6 +50,129 @@ class EditorController extends ChangeNotifier {
   List<Map<String, dynamic>> layers = [];
   bool canUndo = false, canRedo = false, dirty = false;
   String? error;
+  String? recoveryError;
+  RecoveryStore? recovery;
+  Timer? _recoveryTimer;
+  bool _recoveryEnabled = false;
+  Future<void>? _closing;
+  Future<void> get closed => _closing ?? Future.value();
+  Future<void> _recoveryQueue = Future.value();
+  int _editEpoch = 0, _checkpointEpoch = -1;
+  int? lastSavedSnapshotEpoch;
+  Future<void> _queueRecovery(Future<void> Function() action) {
+    final task = _recoveryQueue.then((_) => action());
+    _recoveryQueue = task.catchError((Object _) {});
+    return task;
+  }
+
+  Future<bool> initializeRecovery({RecoveryStore? store}) async {
+    try {
+      final opened = store ?? await RecoveryStore.open();
+      if (_disposed) {
+        await opened.close();
+        return false;
+      }
+      recovery = opened;
+      return await opened.hasSnapshot();
+    } catch (e) {
+      recoveryError = e.toString();
+      if (!_disposed) notifyListeners();
+      return false;
+    }
+  }
+
+  void startRecovery() {
+    _recoveryEnabled = true;
+    _recoveryTimer?.cancel();
+    if (recovery != null) {
+      _recoveryTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+        unawaited(checkpointNow());
+      });
+    }
+  }
+
+  Future<void> clearRecovery() async {
+    try {
+      await _queueRecovery(() async {
+        await recovery?.clear();
+        _checkpointEpoch = -1;
+      });
+    } catch (e) {
+      recoveryError = e.toString();
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> checkpointNow() async {
+    if (_disposed ||
+        !_recoveryEnabled ||
+        recovery == null ||
+        (!dirty && !hasCurve)) {
+      return;
+    }
+    final document = handle, epoch = _editEpoch;
+    try {
+      await _queueRecovery(() async {
+        if (_disposed ||
+            document != handle ||
+            epoch == _checkpointEpoch ||
+            (!dirty && !hasCurve)) {
+          return;
+        }
+        final r = await engine.command({
+          'op': 'checkpoint',
+          'handle': document,
+          'path': recovery!.path,
+          'title': title,
+        });
+        while (true) {
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          final status = await engine.command({
+            'op': 'checkpoint_status',
+            'job': r['job'],
+          });
+          if (status['done'] == true) break;
+        }
+        _checkpointEpoch = epoch;
+        recoveryError = null;
+      });
+    } catch (e) {
+      recoveryError = e.toString();
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> restoreRecovery() async {
+    String? lastError;
+    for (final path in recovery!.candidates) {
+      try {
+        final result = await engine.command({'op': 'recover', 'path': path});
+        if (handle != 0) {
+          await engine.command({'op': 'close', 'handle': handle});
+        }
+        handle = result['handle'] as int;
+        title = result['title'] as String;
+        dirty = true;
+        final info = await command('info');
+        width = info['width'] as int;
+        height = info['height'] as int;
+        if (hasCurve) tool = 'Línea/curva';
+        cloneOrigin = null;
+        await engine.command({
+          'op': 'brush_configure',
+          'handle': handle,
+          'id': brushId,
+        });
+        _checkpointEpoch = -1;
+        await refresh();
+        return;
+      } catch (e) {
+        lastError = e.toString();
+      }
+    }
+    throw StateError('No se pudo recuperar ninguna copia. $lastError');
+  }
+
   ui.Image? image;
   Timer? _timer;
   bool _rendering = false, _requested = false, _disposed = false;
@@ -57,6 +182,15 @@ class EditorController extends ChangeNotifier {
   ]) async {
     try {
       final requestedHandle = handle;
+      if (![
+        'info',
+        'pick',
+        'selection_outline',
+        'object_info',
+        'brush_configure',
+        'brush_catalogue',
+      ].contains(op))
+        _editEpoch++;
       final result = await engine.command({
         'op': op,
         'handle': handle,
@@ -106,6 +240,7 @@ class EditorController extends ChangeNotifier {
     handle = r['handle'] as int;
     width = w;
     height = h;
+    await clearRecovery();
     title = 'Sin título';
     dirty = false;
     cloneOrigin = null;
@@ -138,6 +273,7 @@ class EditorController extends ChangeNotifier {
     final info = await command('info');
     width = info['width'] as int;
     height = info['height'] as int;
+    await clearRecovery();
     title = name;
     dirty = false;
     await refresh();
@@ -190,6 +326,7 @@ class EditorController extends ChangeNotifier {
       'handle': handle,
       'bytes': TransferableTypedData.fromList([packet.takeBytes()]),
     });
+    _editEpoch++;
     dirty = true;
     await command('info');
     await refresh();
@@ -197,7 +334,10 @@ class EditorController extends ChangeNotifier {
 
   Future<Uint8List> save() async {
     await finishCurve();
-    return engine.bytes('save', {'handle': handle});
+    final epoch = _editEpoch;
+    final bytes = await engine.bytes('save', {'handle': handle});
+    lastSavedSnapshotEpoch = epoch;
+    return bytes;
   }
 
   Future<void> finishCurve() async {
@@ -266,9 +406,12 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void saved(String name) {
+  void saved(String name, {int? epoch}) {
     title = name;
-    dirty = false;
+    if (epoch == null || epoch == _editEpoch) {
+      dirty = false;
+      unawaited(clearRecovery());
+    }
     notifyListeners();
   }
 
@@ -424,12 +567,23 @@ class EditorController extends ChangeNotifier {
     return c.future;
   }
 
+  Future<void> _release() async {
+    await _recoveryQueue;
+    try {
+      await recovery?.close();
+    } finally {
+      await engine.close();
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _timer?.cancel();
     image?.dispose();
-    engine.dispose();
+    _recoveryTimer?.cancel();
+    _closing = _release();
+    unawaited(_closing!);
     super.dispose();
   }
 }

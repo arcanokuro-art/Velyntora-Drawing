@@ -21,9 +21,6 @@ fn bytes(r: &mut Cursor<&[u8]>, len: usize) -> Result<Vec<u8>, String> {
     r.set_position(end as u64);
     Ok(v)
 }
-fn put(out: &mut Vec<u8>, v: u32) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
 pub fn decode(data: &[u8]) -> Result<Document, String> {
     if data.len() > 512 * 1024 * 1024
         || data.len() < 24
@@ -121,48 +118,95 @@ pub fn decode(data: &[u8]) -> Result<Document, String> {
     d.project_version = version.max(2);
     Ok(d)
 }
-pub fn encode(d: &Document) -> Vec<u8> {
-    let mut out = b"VLYCORE".to_vec();
-    out.push(d.project_version);
-    put(&mut out, d.width as u32);
-    put(&mut out, d.height as u32);
-    put(&mut out, d.state.layers.len() as u32);
-    put(&mut out, d.state.active as u32);
-    for l in &d.state.layers {
-        put(&mut out, l.name.len() as u32);
-        out.extend_from_slice(l.name.as_bytes());
-        put(&mut out, u32::from(l.visible));
-        put(&mut out, l.opacity.to_bits());
-        put(&mut out, l.mode);
+fn needs_text_flag(extras: &[u8], version: u8) -> bool {
+    if version < 4 {
+        return false;
+    }
+    let end = if extras.get(..4) == Some(&0u32.to_le_bytes()) {
+        Some(4)
+    } else {
+        extras
+            .get(40..44)
+            .map(|b| 44 + u32::from_le_bytes(b.try_into().unwrap()) as usize)
+    };
+    end == Some(extras.len())
+}
+pub fn encoded_size(d: &Document) -> usize {
+    let raster = d.width.saturating_mul(d.height).saturating_mul(4);
+    24usize.saturating_add(
+        d.state
+            .layers
+            .iter()
+            .map(|l| {
+                let extras = if l.extras.is_empty() {
+                    if d.project_version >= 4 {
+                        8
+                    } else if d.project_version >= 3 {
+                        4
+                    } else {
+                        0
+                    }
+                } else {
+                    l.extras.len()
+                        + if needs_text_flag(&l.extras, d.project_version) {
+                            4
+                        } else {
+                            0
+                        }
+                };
+                raster
+                    .saturating_add(l.name.len())
+                    .saturating_add(16)
+                    .saturating_add(extras)
+            })
+            .sum::<usize>(),
+    )
+}
+/// Stream rows and retained sources without a second full-project allocation.
+pub fn write_to(d: &Document, out: &mut impl std::io::Write) -> std::io::Result<()> {
+    fn integer(out: &mut impl std::io::Write, n: u32) -> std::io::Result<()> {
+        out.write_all(&n.to_le_bytes())
+    }
+    out.write_all(b"VLYCORE")?;
+    out.write_all(&[d.project_version])?;
+    for n in [d.width, d.height, d.state.layers.len(), d.state.active] {
+        integer(out, n as u32)?;
+    }
+    let mut row = vec![0u8; d.width * 4];
+    for layer in &d.state.layers {
+        integer(out, layer.name.len() as u32)?;
+        out.write_all(layer.name.as_bytes())?;
+        for n in [
+            u32::from(layer.visible),
+            layer.opacity.to_bits(),
+            layer.mode,
+        ] {
+            integer(out, n)?;
+        }
         for y in 0..d.height {
             for x in 0..d.width {
-                put(&mut out, l.pixels.get(x, y));
+                row[x * 4..x * 4 + 4].copy_from_slice(&layer.pixels.get(x, y).to_le_bytes());
             }
+            out.write_all(&row)?;
         }
-        if !l.extras.is_empty() {
-            out.extend_from_slice(&l.extras);
-            // Undo snapshots loaded from v3 can outlive a later text insertion.
-            // Upgrade each opaque record at serialization without cloning sources.
+        if layer.extras.is_empty() {
+            if d.project_version >= 3 {
+                integer(out, 0)?;
+            }
             if d.project_version >= 4 {
-                let image_end = if l.extras.get(..4) == Some(&0u32.to_le_bytes()) {
-                    Some(4)
-                } else {
-                    l.extras
-                        .get(40..44)
-                        .map(|b| 44 + u32::from_le_bytes(b.try_into().unwrap()) as usize)
-                };
-                if image_end == Some(l.extras.len()) {
-                    put(&mut out, 0);
-                }
+                integer(out, 0)?;
             }
         } else {
-            if d.project_version >= 3 {
-                put(&mut out, 0);
-            }
-            if d.project_version >= 4 {
-                put(&mut out, 0);
+            out.write_all(&layer.extras)?;
+            if needs_text_flag(&layer.extras, d.project_version) {
+                integer(out, 0)?;
             }
         }
     }
+    Ok(())
+}
+pub fn encode(d: &Document) -> Vec<u8> {
+    let mut out = Vec::with_capacity(encoded_size(d));
+    write_to(d, &mut out).expect("writing to Vec cannot fail");
     out
 }

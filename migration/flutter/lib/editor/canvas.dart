@@ -72,6 +72,7 @@ class _DrawingCanvasState extends State<DrawingCanvas>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       abort();
+      unawaited(c.checkpointNow());
     }
   }
 

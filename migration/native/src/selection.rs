@@ -22,6 +22,13 @@ impl Selection {
             cached_bounds: OnceLock::new(),
         }
     }
+    pub(crate) fn account(&self, seen: &mut std::collections::HashSet<usize>) -> usize {
+        if seen.insert(Arc::as_ptr(&self.bits) as usize) {
+            self.bits.len() * 8
+        } else {
+            0
+        }
+    }
     pub fn get(&self, x: usize, y: usize) -> bool {
         if x >= self.width || y >= self.height {
             return false;

@@ -10,6 +10,7 @@ dependencies:
   material_ui: ^1.1.0
   ffi: ^2.1.4
   file_picker: ^13.6.1
+  path_provider: ^2.1.6
 dev_dependencies:
   flutter_test:
     sdk: flutter

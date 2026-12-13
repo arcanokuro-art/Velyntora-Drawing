@@ -17,7 +17,7 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [x] Crear lienzo hasta 6000×6000, pincel redondo con borde suavizado y presión, lápiz, borrador.
 - [x] Cubeta contigua con tolerancia, cuentagotas, línea recta, rectángulo, elipse y degradado a transparente.
 - [x] Capas, visibilidad, opacidad, duplicación, nombres, combinación con la inferior, orden y eliminación. Los 16 modos de mezcla se comparan con 1024 resultados del motor C++ original.
-- [x] Deshacer/rehacer por transacción, cancelar trazos. Límite temporal explícito: 128 estados; falta presupuesto adaptativo y almacenamiento en disco.
+- [x] Deshacer/rehacer por transacción, cancelar trazos. Hasta 128 estados, con presupuesto adicional de historial de 128 MiB contabilizando teselas, índices y fuentes compartidas una sola vez. Se conservan los cambios más recientes; un único cambio grande puede superar ese presupuesto para permitir deshacerlo. El historial de curvas tiene un límite adicional de 32 MiB. El historial no se archiva todavía en disco.
 - [x] Lectura VLYCORE v1–v4, escritura compatible; metadatos originales de imagen/texto se preservan hasta editar/rasterizar esa capa.
 - [x] Importar imágenes mediante los codecs Flutter y exportar PNG a resolución completa.
 - [x] Pruebas Rust de compatibilidad binaria, truncamiento, composición alfa, caché de regiones y undo; integración Flutter con el motor real y distribución de pantalla grande/estrecha. El workflow arranca el ejecutable Linux empaquetado y comprueba un trazo a través del FFI real.
@@ -29,7 +29,8 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [ ] Validar tipografía y manejo de objetos en dispositivos físicos; se usan fuentes del sistema con sus sustituciones disponibles.
 - [x] Siete efectos de píxeles y ocho ajustes de color con controles en Flutter; comparados con 3840 píxeles del C++ original, incluyendo alfa parcial. Desenfoque con memoria auxiliar limitada a filas.
 - [ ] Interfaz de curvas de color por canal y formatos adicionales (ORA, JPEG/WebP exportación, PDF, impresión, etc.).
-- [ ] MI-GAN, recuperación automática, administración de memoria y pruebas físicas de lápiz/gestos.
+- [x] Recuperación automática cada 45 segundos y al pausar: dos generaciones con CRC32, escritura sincronizada y guardado en un hilo Rust desde una instantánea copy-on-write. Recupera capas, fuentes de texto/imagen y curvas sin confirmar; prueba la copia anterior si la reciente está dañada. Al arrancar pregunta si recuperar o descartar.
+- [ ] MI-GAN, historial en disco, límites de memoria para todas las operaciones y pruebas físicas de lápiz/gestos.
 - [ ] Migrar la pantalla de inicio original y sus accesos de creación/apertura.
 - [ ] Diseño nuevo para celulares: deliberadamente pospuesto por decisión del usuario.
 - [ ] Validación funcional y rendimiento en equipos reales de las seis familias de dispositivos.

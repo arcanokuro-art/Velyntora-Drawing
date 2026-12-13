@@ -7,6 +7,7 @@ pub mod effects;
 pub mod objects;
 pub mod pixels;
 pub mod project;
+pub mod recovery;
 pub mod selection;
 pub mod vector;
 use document::Document;
@@ -49,6 +50,23 @@ fn call(v: Value) -> Result<Value, String> {
         r.docs.insert(h, d);
         return Ok(json!({"handle":h}));
     }
+    if op == "checkpoint_status" {
+        return Ok(
+            json!({"done":recovery::status(v["job"].as_u64().ok_or("Falta tarea de recuperación")?)?}),
+        );
+    }
+    if op == "recover" {
+        if r.docs.len() >= 8 {
+            return Err("Cierra un documento antes de recuperar otro".into());
+        }
+        let path =
+            std::path::Path::new(v["path"].as_str().ok_or("Falta la copia de recuperación")?);
+        let (d, title) = recovery::restore(path)?;
+        let h = r.next;
+        r.next += 1;
+        r.docs.insert(h, d);
+        return Ok(json!({"handle":h,"title":title}));
+    }
     let h = v["handle"].as_u64().ok_or("Falta documento")?;
     if op == "close" {
         r.docs.remove(&h);
@@ -63,6 +81,19 @@ fn call(v: Value) -> Result<Value, String> {
         "adjust" => d.adjust(v["kind"].as_str().unwrap_or(""), &v)?,
         "object_info" => return Ok(json!({"object":d.object_info()})),
         "rasterize_object" => d.rasterize_object(),
+        "checkpoint" => {
+            let job = recovery::start(
+                d,
+                std::path::PathBuf::from(
+                    v["path"].as_str().ok_or("Falta destino de recuperación")?,
+                ),
+                v["title"].as_str().unwrap_or("Sin título").to_owned(),
+            )?;
+            return Ok(json!({"job":job}));
+        }
+        "history_budget" => {
+            d.set_history_budget(v["bytes"].as_u64().unwrap_or(128 * 1024 * 1024) as usize)
+        }
         "info" => {}
         "begin" => d.begin(),
         "end" => d.end(),
@@ -312,19 +343,7 @@ pub unsafe extern "C" fn vly_save(h: u64, out: *mut u8, len: usize) -> usize {
     let Some(d) = r.docs.get(&h) else {
         return 0;
     };
-    let raster = d.width * d.height * 4;
-    let total = 24usize.saturating_add(
-        d.state
-            .layers
-            .iter()
-            .map(|l| {
-                raster
-                    .saturating_add(l.name.len())
-                    .saturating_add(l.extras.len())
-                    .saturating_add(24)
-            })
-            .sum::<usize>(),
-    );
+    let total = project::encoded_size(d);
     if total > 512 * 1024 * 1024 {
         return 0;
     }
