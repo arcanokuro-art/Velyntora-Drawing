@@ -111,7 +111,7 @@ pub fn decode(data: &[u8]) -> Result<Document, String> {
             visible: visible == 1,
             opacity,
             mode,
-            extras,
+            extras: extras.into(),
         });
     }
     if r.position() as usize != data.len() {

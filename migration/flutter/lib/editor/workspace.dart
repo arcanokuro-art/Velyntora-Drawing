@@ -14,9 +14,26 @@ const tools = <(String, IconData)>[
   ('Cubeta', Icons.format_color_fill),
   ('Degradado', Icons.gradient),
   ('Cuentagotas', Icons.colorize),
-  ('Línea', Icons.horizontal_rule),
+  ('Línea/curva', Icons.timeline),
   ('Rectángulo', Icons.crop_square),
   ('Elipse', Icons.circle_outlined),
+  ('Triángulo', Icons.change_history),
+  ('Rectángulo redondeado', Icons.rounded_corner),
+  ('Forma libre', Icons.gesture),
+  ('Rectángulo relleno', Icons.square),
+  ('Elipse rellena', Icons.circle),
+  ('Triángulo relleno', Icons.change_history),
+  ('Rectángulo redondeado relleno', Icons.rounded_corner),
+  ('Forma libre rellena', Icons.gesture),
+  ('Selección rectangular', Icons.select_all),
+  ('Selección elíptica', Icons.circle_outlined),
+  ('Lazo', Icons.gesture),
+  ('Varita', Icons.auto_fix_high),
+  ('Mover selección', Icons.open_with),
+  ('Mover píxeles', Icons.drive_file_move),
+  ('Tampón', Icons.copy),
+  ('Recoloración', Icons.color_lens),
+  ('Zoom', Icons.zoom_in),
   ('Desplazar', Icons.pan_tool),
 ];
 
@@ -46,7 +63,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<bool> discard() async {
-    if (!c.dirty) return true;
+    if (!c.dirty && !c.hasCurve) return true;
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -200,13 +217,37 @@ class _WorkspaceState extends State<Workspace> {
     hex.dispose();
   }
 
+  Future<void> brushes() async {
+    final id = await showDialog<int>(context: context, builder: (context) => SimpleDialog(
+      title: const Text('Pinceles originales'),
+      children: [
+        SimpleDialogOption(onPressed: () => Navigator.pop(context, 0), child: const Text('Clásico')),
+        for (final category in c.presets.map((p) => p['category'] as String).toSet()) ...[
+          Padding(padding: const EdgeInsets.all(12), child: Text(category, style: const TextStyle(fontWeight: FontWeight.bold))),
+          for (final preset in c.presets.where((p) => p['category'] == category))
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, preset['id'] as int), child: Text(preset['name'] as String)),
+        ],
+      ],
+    ));
+    if (id != null) await c.chooseBrush(id);
+  }
+  Future<void> editAction(String action) async {
+    await c.finishCurve();
+    if (['all', 'none', 'invert'].contains(action)) {
+      await c.selectRegion(action, []);
+    } else if (['flip_h', 'flip_v', 'rotate_cw', 'rotate_ccw'].contains(action)) {
+      await c.edit('transform', {'kind': action});
+    } else {
+      await c.edit(action);
+    }
+  }
   void help() => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Ayuda · área de trabajo'),
       content: const SingleChildScrollView(
         child: Text(
-          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas. Exportar PNG crea una imagen.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Las herramientas avanzadas pendientes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
+          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas. Exportar PNG crea una imagen.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
         ),
       ),
       actions: [
@@ -222,6 +263,16 @@ class _WorkspaceState extends State<Workspace> {
     listenable: c,
     builder: (context, _) => CallbackShortcuts(
       bindings: {
+        for (final meta in [false, true]) ...{
+          SingleActivator(LogicalKeyboardKey.keyC, control:!meta, meta:meta):()=>run(()=>editAction('copy')),
+          SingleActivator(LogicalKeyboardKey.keyX, control:!meta, meta:meta):()=>run(()=>editAction('cut')),
+          SingleActivator(LogicalKeyboardKey.keyV, control:!meta, meta:meta):()=>run(()=>editAction('paste')),
+          SingleActivator(LogicalKeyboardKey.keyA, control:!meta, meta:meta):()=>run(()=>editAction('all')),
+          SingleActivator(LogicalKeyboardKey.keyD, control:!meta, meta:meta):()=>run(()=>editAction('none')),
+        },
+        const SingleActivator(LogicalKeyboardKey.enter):()=>run(c.finishCurve),
+        const SingleActivator(LogicalKeyboardKey.escape):()=>run(()=>c.hasCurve?c.curveAction('cancel'):editAction('none')),
+        const SingleActivator(LogicalKeyboardKey.delete):()=>run(()=>c.hasCurve?c.curveAction('remove'):editAction('delete')),
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
             run(save),
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () =>
@@ -323,6 +374,24 @@ class _WorkspaceState extends State<Workspace> {
               PopupMenuItem(value: 'png', child: Text('Exportar PNG')),
             ],
           ),
+          PopupMenuButton<String>(
+            tooltip:'Edición',
+            child:const Padding(padding:EdgeInsets.all(14), child:Text('Edición')),
+            onSelected:(value)=>run(()=>editAction(value)),
+            itemBuilder:(_) => const [
+              PopupMenuItem(value:'copy',child:Text('Copiar selección')),
+              PopupMenuItem(value:'cut',child:Text('Cortar selección')),
+              PopupMenuItem(value:'paste',child:Text('Pegar')),
+              PopupMenuItem(value:'delete',child:Text('Borrar selección')),
+              PopupMenuItem(value:'all',child:Text('Seleccionar todo')),
+              PopupMenuItem(value:'none',child:Text('Quitar selección')),
+              PopupMenuItem(value:'invert',child:Text('Invertir selección')),
+              PopupMenuItem(value:'flip_h',child:Text('Voltear horizontalmente')),
+              PopupMenuItem(value:'flip_v',child:Text('Voltear verticalmente')),
+              PopupMenuItem(value:'rotate_cw',child:Text('Girar 90° derecha')),
+              PopupMenuItem(value:'rotate_ccw',child:Text('Girar 90° izquierda')),
+            ],
+          ),
           IconButton(
             tooltip: 'Deshacer',
             onPressed: c.canUndo && !busy
@@ -369,12 +438,32 @@ class _WorkspaceState extends State<Workspace> {
       child: Row(
         children: [
           Text(c.tool),
+          if (c.tool == 'Pincel') TextButton(onPressed: () => run(brushes), child: Text(c.brushName)),
+          if (selectionTools.containsKey(c.tool) || c.tool == 'Varita') DropdownButton<String>(
+            value: c.selectionMode,
+            items: const [DropdownMenuItem(value:'replace', child:Text('Reemplazar')), DropdownMenuItem(value:'add', child:Text('Añadir')), DropdownMenuItem(value:'subtract', child:Text('Restar')), DropdownMenuItem(value:'intersect', child:Text('Intersecar'))],
+            onChanged:(value) {if(value!=null){c.selectionMode=value;c.settings();}},
+          ),
+          if (c.tool == 'Tampón') const Text(' · Primer toque o Alt+clic: origen'),
+          if (c.hasCurve) ...[
+            IconButton(tooltip:'Confirmar curva', onPressed:()=>run(c.finishCurve), icon:const Icon(Icons.check)),
+            IconButton(tooltip:'Cancelar curva', onPressed:()=>run(()=>c.curveAction('cancel')), icon:const Icon(Icons.close)),
+            if(c.curvePointKind!=null) ...[
+              TextButton(onPressed:()=>run(()=>c.curveAction(c.curvePointKind=='corner'?'smooth':'corner')), child:Text(c.curvePointKind=='corner'?'Suavizar punto':'Crear esquina')),
+              IconButton(tooltip:'Eliminar punto interior', onPressed:()=>run(()=>c.curveAction('remove')), icon:const Icon(Icons.remove_circle_outline)),
+            ],
+          ],
           const SizedBox(width: 16),
           if ([
             'Pincel',
             'Lápiz',
             'Borrador',
-            'Línea',
+            'Línea/curva',
+            'Tampón',
+            'Recoloración',
+            'Triángulo',
+            'Rectángulo redondeado',
+            'Forma libre',
             'Rectángulo',
             'Elipse',
           ].contains(c.tool)) ...[
@@ -398,7 +487,7 @@ class _WorkspaceState extends State<Workspace> {
             ),
           ),
           Text('${(c.opacity * 100).round()} %'),
-          if (c.tool == 'Cubeta') ...[
+          if (['Cubeta', 'Varita', 'Recoloración'].contains(c.tool)) ...[
             const SizedBox(width: 16),
             const Text('Tolerancia'),
             SizedBox(

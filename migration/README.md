@@ -21,9 +21,10 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [x] Lectura VLYCORE v1–v4, escritura compatible; metadatos originales de imagen/texto se preservan hasta editar/rasterizar esa capa.
 - [x] Importar imágenes mediante los codecs Flutter y exportar PNG a resolución completa.
 - [x] Pruebas Rust de compatibilidad binaria, truncamiento, composición alfa, caché de regiones y undo; integración Flutter con el motor real y distribución de pantalla grande/estrecha. El workflow arranca el ejecutable Linux empaquetado y comprueba un trazo a través del FFI real.
-- [ ] Migrar catálogo completo y dinámica de pinceles, especialmente mezcla/acuarela/óleo.
-- [ ] Línea/curva editable con esquinas del editor original. La herramienta «Línea» de la prueba es exclusivamente recta.
-- [ ] Selecciones rectangular/elíptica/lazo/varita, mover píxeles/selección, tampón y recoloración.
+- [x] Los 34 pinceles originales y sus nueve categorías, puntas, texturas, curvas de presión, flujo y mezcla. Comparación de píxeles contra el C++ anterior en las nueve categorías (tolerancia de redondeo de un nivel por canal).
+- [x] Línea/curva editable: insertar y mover puntos, esquinas, suavizado, eliminar puntos interiores, confirmar/cancelar y recuperar geometría con deshacer. Fórmula de tangentes comparada con Java.
+- [x] Selecciones rectangular/elíptica/lazo/varita; añadir, restar, intersecar e invertir; máscara exacta de pintura, mover píxeles/selección, portapapeles interno, tampón y recoloración. Figuras rellenas y giros/volteos de la capa activa.
+- [ ] Validar estos controles y gestos en dispositivos físicos; las pruebas automatizadas no sustituyen esa revisión.
 - [ ] Texto editable y transformación no destructiva de imágenes.
 - [ ] Resto de efectos, ajustes y formatos (ORA, JPEG/WebP exportación, PDF, impresión, etc.).
 - [ ] MI-GAN, recuperación automática, administración de memoria y pruebas físicas de lápiz/gestos.

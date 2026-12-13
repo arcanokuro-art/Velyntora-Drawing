@@ -1,6 +1,11 @@
+pub mod brush;
+pub mod curve;
 pub mod document;
+pub mod editing;
 pub mod pixels;
 pub mod project;
+pub mod selection;
+pub mod vector;
 use document::Document;
 use serde_json::{json, Value};
 use std::{
@@ -54,6 +59,18 @@ fn call(v: Value) -> Result<Value, String> {
         "cancel" => d.cancel(),
         "undo" => d.undo(),
         "redo" => d.redo(),
+        "brush_catalogue" => return Ok(d.brush_catalogue()),
+        "brush_configure" => d.brush.configure(v["id"].as_u64().unwrap_or(0) as u32)?,
+        "tip_stroke" => d.tip_stroke(
+            number(&v, "x0", 0.),
+            number(&v, "y0", 0.),
+            number(&v, "x1", 0.),
+            number(&v, "y1", 0.),
+            number(&v, "size", 8.),
+            v["color"].as_u64().unwrap_or(0xff000000) as u32,
+            number(&v, "opacity", 1.),
+            number(&v, "pressure", 1.),
+        )?,
         "stroke" => d.stroke(
             number(&v, "x0", 0.),
             number(&v, "y0", 0.),
@@ -81,39 +98,18 @@ fn call(v: Value) -> Result<Value, String> {
             }
             d.begin();
             match v["kind"].as_str().unwrap_or("") {
-                "Línea" => d.stroke(x0, y0, x1, y1, size, color, opacity, false, false)?,
-                "Rectángulo" => {
-                    for (a, b, c, e) in [
-                        (x0, y0, x1, y0),
-                        (x1, y0, x1, y1),
-                        (x1, y1, x0, y1),
-                        (x0, y1, x0, y0),
-                    ] {
-                        d.stroke(a, b, c, e, size, color, opacity, false, false)?;
-                    }
-                }
-                "Elipse" => {
-                    let cx = (x0 + x1) / 2.;
-                    let cy = (y0 + y1) / 2.;
-                    let rx = (x1 - x0).abs() / 2.;
-                    let ry = (y1 - y0).abs() / 2.;
-                    let count = ((rx + ry) * 2.).clamp(24., 4096.) as usize;
-                    let mut old = (cx + rx, cy);
-                    for i in 1..=count {
-                        let a = i as f32 / count as f32 * std::f32::consts::TAU;
-                        let p = (cx + rx * a.cos(), cy + ry * a.sin());
-                        d.stroke(old.0, old.1, p.0, p.1, size, color, opacity, false, false)?;
-                        old = p;
-                    }
-                }
                 "Degradado" => {
                     let dx = x1 - x0;
                     let dy = y1 - y0;
                     let len = dx * dx + dy * dy;
+                    let mask = d.state.selection.clone();
                     let l = &mut d.state.layers[d.state.active];
-                    l.extras.clear();
+                    l.extras = std::sync::Arc::new(vec![]);
                     for y in 0..d.height {
                         for x in 0..d.width {
+                            if mask.as_ref().is_some_and(|m| !m.get(x, y)) {
+                                continue;
+                            }
                             let t = if len > 0. {
                                 ((x as f32 - x0) * dx + (y as f32 - y0) * dy) / len
                             } else {
@@ -130,8 +126,19 @@ fn call(v: Value) -> Result<Value, String> {
                     }
                 }
                 _ => {
-                    d.cancel();
-                    return Err("Figura todavía no migrada".into());
+                    let points: Vec<[f32; 2]> =
+                        serde_json::from_value(v["points"].clone()).unwrap_or_default();
+                    d.draw_shape(
+                        v["kind"].as_str().unwrap_or(""),
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        size,
+                        color,
+                        opacity,
+                        &points,
+                    )?;
                 }
             }
             d.mark_all();
@@ -152,6 +159,58 @@ fn call(v: Value) -> Result<Value, String> {
                 json!({"color":d.pixel(number(&v,"x",0.) as usize,number(&v,"y",0.) as usize)}),
             )
         }
+        "curve" => d.curve_action(
+            v["action"].as_str().unwrap_or(""),
+            number(&v, "x", 0.),
+            number(&v, "y", 0.),
+            number(&v, "radius", 12.),
+            number(&v, "value", 0.),
+            v["color"].as_u64().unwrap_or(0xff000000) as u32,
+            number(&v, "size", 8.),
+            number(&v, "opacity", 1.),
+        )?,
+        "selection" => {
+            let points: Vec<[f32; 2]> =
+                serde_json::from_value(v["points"].clone()).unwrap_or_default();
+            d.select_region(
+                v["kind"].as_str().unwrap_or("rectangle"),
+                &points,
+                v["mode"].as_str().unwrap_or("replace"),
+                number(&v, "tolerance", 0.).clamp(0., 255.) as u32,
+            )?;
+        }
+        "selection_outline" => return Ok(json!({"lines":d.selection_outline()})),
+        "delete" => d.delete_selected(),
+        "copy" => d.copy_selection()?,
+        "cut" => {
+            d.copy_selection()?;
+            d.delete_selected();
+        }
+        "paste" => d.paste_clipboard(number(&v, "x", 10.) as i32, number(&v, "y", 10.) as i32)?,
+        "move_preview" => d.preview_move(
+            number(&v, "dx", 0.) as i32,
+            number(&v, "dy", 0.) as i32,
+            v["pixels"].as_bool().unwrap_or(true),
+        )?,
+        "move" => d.move_selected(
+            number(&v, "dx", 0.) as i32,
+            number(&v, "dy", 0.) as i32,
+            v["pixels"].as_bool().unwrap_or(true),
+        )?,
+        "sampled_stroke" => d.sampled_stroke(
+            number(&v, "x0", 0.),
+            number(&v, "y0", 0.),
+            number(&v, "x1", 0.),
+            number(&v, "y1", 0.),
+            number(&v, "size", 8.),
+            v["color"].as_u64().unwrap_or(0xff000000) as u32,
+            number(&v, "opacity", 1.),
+            v["clone"].as_bool().unwrap_or(false),
+            number(&v, "dx", 0.) as i32,
+            number(&v, "dy", 0.) as i32,
+            number(&v, "tolerance", 0.).clamp(0., 255.) as u32,
+        )?,
+        "transform" => d.transform_active(v["kind"].as_str().unwrap_or(""))?,
         "layer" => d.layer_command(
             v["action"].as_str().unwrap_or(""),
             v["index"].as_u64().unwrap_or(d.state.active as u64) as usize,
@@ -285,7 +344,7 @@ pub unsafe extern "C" fn vly_import(h: u64, data: *const u8, len: usize) -> i32 
     }
     d.begin();
     let layer = &mut d.state.layers[d.state.active];
-    layer.extras.clear();
+    layer.extras = std::sync::Arc::new(vec![]);
     let bytes = unsafe { std::slice::from_raw_parts(data, len) };
     for (i, c) in bytes.chunks_exact(4).enumerate() {
         let p = ((c[3] as u32) << 24) | ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | c[2] as u32;

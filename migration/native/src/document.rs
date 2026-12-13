@@ -1,5 +1,7 @@
 use crate::pixels::{composite, Pixels};
+use crate::selection::{Clipboard, Selection};
 use serde_json::{json, Value};
+use std::sync::Arc;
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub name: String,
@@ -7,12 +9,14 @@ pub struct Layer {
     pub visible: bool,
     pub opacity: f32,
     pub mode: u32,
-    pub extras: Vec<u8>,
+    pub extras: Arc<Vec<u8>>,
 }
 #[derive(Clone, Debug)]
 pub struct State {
     pub layers: Vec<Layer>,
     pub active: usize,
+    pub selection: Option<Selection>,
+    pub curve: Option<crate::curve::CurveGroup>,
 }
 struct Preview {
     width: usize,
@@ -28,6 +32,11 @@ pub struct Document {
     undo: Vec<State>,
     redo: Vec<State>,
     pending: Option<State>,
+    pub(crate) clipboard: Option<Clipboard>,
+    pub(crate) brush: crate::brush::TipSession,
+    pub(crate) curve_session: crate::curve::CurveSession,
+    pub(crate) stroke_coverage: Option<Pixels>,
+    pub(crate) sampled_target: Option<u32>,
     preview: Option<Preview>,
     dirty: Option<(usize, usize, usize, usize)>,
 }
@@ -46,15 +55,22 @@ impl Document {
                     visible: true,
                     opacity: 1.,
                     mode: 0,
-                    extras: vec![],
+                    extras: Arc::new(vec![]),
                 }],
                 active: 0,
+                selection: None,
+                curve: None,
             },
             revision: 1,
             project_version: 2,
             undo: vec![],
             redo: vec![],
             pending: None,
+            clipboard: None,
+            brush: crate::brush::TipSession::default(),
+            curve_session: crate::curve::CurveSession::default(),
+            stroke_coverage: None,
+            sampled_target: None,
             preview: None,
             dirty: Some((0, 0, w, h)),
         })
@@ -62,6 +78,9 @@ impl Document {
     pub fn begin(&mut self) {
         if self.pending.is_none() {
             self.pending = Some(self.state.clone());
+            self.brush.reset();
+            self.stroke_coverage = None;
+            self.sampled_target = None;
         }
     }
     pub fn end(&mut self) {
@@ -82,6 +101,15 @@ impl Document {
         }
     }
     pub fn undo(&mut self) {
+        if self.state.curve.is_some() {
+            if let Some(previous) = self.curve_session.undo.pop() {
+                self.curve_session.redo.push(self.state.curve.clone());
+                self.state.curve = previous;
+                self.curve_session.selected = None;
+                return;
+            }
+        }
+
         self.end();
         if let Some(s) = self.undo.pop() {
             self.redo.push(self.state.clone());
@@ -91,6 +119,13 @@ impl Document {
         }
     }
     pub fn redo(&mut self) {
+        if let Some(next) = self.curve_session.redo.pop() {
+            self.curve_session.undo.push(self.state.curve.clone());
+            self.state.curve = next;
+            self.curve_session.selected = None;
+            return;
+        }
+
         if let Some(s) = self.redo.pop() {
             self.undo.push(self.state.clone());
             self.state = s;
@@ -99,7 +134,7 @@ impl Document {
         }
     }
     pub fn info(&self) -> Value {
-        json!({"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty(),"redo":!self.redo.is_empty(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
+        json!({"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty()||!self.curve_session.undo.is_empty(),"redo":!self.redo.is_empty()||!self.curve_session.redo.is_empty(),"curve":self.curve_info(),"selection":self.selection_info(),"clipboard":self.clipboard.is_some(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
     }
     pub fn pixel(&self, x: usize, y: usize) -> u32 {
         self.state
@@ -113,7 +148,7 @@ impl Document {
     pub fn mark_all(&mut self) {
         self.dirty = Some((0, 0, self.width, self.height));
     }
-    fn mark_region(&mut self, rect: (usize, usize, usize, usize)) {
+    pub(crate) fn mark_region(&mut self, rect: (usize, usize, usize, usize)) {
         self.dirty = Some(match self.dirty {
             Some(old) => (
                 old.0.min(rect.0),
@@ -181,9 +216,9 @@ impl Document {
         out.copy_from_slice(&cache.rgba);
         self.preview = Some(cache);
     }
-    fn raster(&mut self) -> &mut Pixels {
+    pub(crate) fn raster(&mut self) -> &mut Pixels {
         let l = &mut self.state.layers[self.state.active];
-        l.extras.clear();
+        l.extras = Arc::new(vec![]);
         &mut l.pixels
     }
     #[allow(clippy::too_many_arguments)]
@@ -219,6 +254,13 @@ impl Document {
             (x0.max(x1) + radius + 2.).ceil().clamp(0., w as f32) as usize,
             (y0.max(y1) + radius + 2.).ceil().clamp(0., h as f32) as usize,
         ));
+        let selection = self.state.selection.clone();
+        let grouped = self.pending.is_some();
+        let base = self.pending_layer_pixels();
+        let mut stroke_coverage = self
+            .stroke_coverage
+            .take()
+            .unwrap_or_else(|| Pixels::new(self.width, self.height, 0));
         let p = self.raster();
         for y in ((y0.min(y1) - radius - 1.).floor() as i32).max(0)
             ..=((y0.max(y1) + radius + 1.).ceil() as i32).min(h - 1)
@@ -226,6 +268,12 @@ impl Document {
             for x in ((x0.min(x1) - radius - 1.).floor() as i32).max(0)
                 ..=((x0.max(x1) + radius + 1.).ceil() as i32).min(w - 1)
             {
+                if selection
+                    .as_ref()
+                    .is_some_and(|mask| !mask.get(x as usize, y as usize))
+                {
+                    continue;
+                }
                 let px = x as f32 + 0.5;
                 let py = y as f32 + 0.5;
                 let t = if d2 > 0. {
@@ -248,7 +296,18 @@ impl Document {
                 if amount <= 0. {
                     continue;
                 }
-                let old = p.get(x as usize, y as usize);
+                if grouped {
+                    let before = f32::from_bits(stroke_coverage.get(x as usize, y as usize));
+                    if amount <= before {
+                        continue;
+                    }
+                    stroke_coverage.set(x as usize, y as usize, amount.to_bits());
+                }
+                let old = if grouped {
+                    base.get(x as usize, y as usize)
+                } else {
+                    p.get(x as usize, y as usize)
+                };
                 let next = if eraser {
                     ((((old >> 24) as f32 * (1. - amount)).round() as u32) << 24) | (old & 0xffffff)
                 } else {
@@ -257,6 +316,7 @@ impl Document {
                 p.set(x as usize, y as usize, next);
             }
         }
+        self.stroke_coverage = Some(stroke_coverage);
         self.revision += 1;
         Ok(())
     }
@@ -264,55 +324,35 @@ impl Document {
         if x >= self.width || y >= self.height {
             return Ok(());
         }
-        let w = self.width;
-        let h = self.height;
-        self.mark_all();
-        let p = self.raster();
-        let target = p.get(x, y);
-        if target == color {
+        let region = crate::selection::flood(
+            &self.state.layers[self.state.active].pixels,
+            x,
+            y,
+            tolerance,
+        );
+        let selection = self.state.selection.clone();
+        let Some([l, t, r, b]) = region.bounds() else {
             return Ok(());
-        }
-        let matches = |c: u32| {
-            [0, 8, 16, 24].iter().all(|s| {
-                (((c >> s) & 255) as i32 - ((target >> s) & 255) as i32).unsigned_abs() <= tolerance
-            })
         };
-        let mut seen = vec![false; w * h];
-        let mut stack = vec![(x, y)];
-        while let Some((sx, sy)) = stack.pop() {
-            if seen[sy * w + sx] || !matches(p.get(sx, sy)) {
-                continue;
-            }
-            let mut left = sx;
-            while left > 0 && !seen[sy * w + left - 1] && matches(p.get(left - 1, sy)) {
-                left -= 1;
-            }
-            let mut right = sx;
-            while right + 1 < w && !seen[sy * w + right + 1] && matches(p.get(right + 1, sy)) {
-                right += 1;
-            }
-            for xx in left..=right {
-                seen[sy * w + xx] = true;
-                p.set(xx, sy, color);
-            }
-            for yy in [
-                sy.checked_sub(1),
-                if sy + 1 < h { Some(sy + 1) } else { None },
-            ]
-            .into_iter()
-            .flatten()
-            {
-                let mut run = false;
-                for xx in left..=right {
-                    let eligible = !seen[yy * w + xx] && matches(p.get(xx, yy));
-                    if eligible && !run {
-                        stack.push((xx, yy));
-                    }
-                    run = eligible;
+        let p = self.raster();
+        for yy in t..b {
+            for xx in l..r {
+                if region.get(xx, yy) && selection.as_ref().is_none_or(|mask| mask.get(xx, yy)) {
+                    p.set(xx, yy, color);
                 }
             }
         }
+        self.mark_all();
         Ok(())
+    }
+    pub(crate) fn pending_snapshot(&self) -> State {
+        self.pending.as_ref().unwrap_or(&self.state).clone()
+    }
+    pub(crate) fn pending_layer_pixels(&self) -> Pixels {
+        self.pending.as_ref().map_or_else(
+            || self.state.layers[self.state.active].pixels.clone(),
+            |s| s.layers[s.active].pixels.clone(),
+        )
     }
     pub fn layer_command(&mut self, op: &str, index: usize, value: &Value) -> Result<(), String> {
         let count = self.state.layers.len();
@@ -333,15 +373,18 @@ impl Document {
         self.begin();
         match op {
             "add" => {
-                self.state.layers.push(Layer {
-                    name: format!("Capa {}", count + 1),
-                    pixels: Pixels::new(self.width, self.height, 0),
-                    visible: true,
-                    opacity: 1.,
-                    mode: 0,
-                    extras: vec![],
-                });
-                self.state.active = count;
+                self.state.layers.insert(
+                    index + 1,
+                    Layer {
+                        name: format!("Capa {}", count + 1),
+                        pixels: Pixels::new(self.width, self.height, 0),
+                        visible: true,
+                        opacity: 1.,
+                        mode: 0,
+                        extras: Arc::new(vec![]),
+                    },
+                );
+                self.state.active = index + 1;
             }
             "duplicate" if count < 32 => {
                 let mut l = self.state.layers[index].clone();
@@ -351,7 +394,11 @@ impl Document {
             }
             "remove" if count > 1 => {
                 self.state.layers.remove(index);
-                self.state.active = self.state.active.min(count - 2);
+                self.state.active = if self.state.active > index {
+                    self.state.active - 1
+                } else {
+                    self.state.active.min(count - 2)
+                };
             }
             "visible" => self.state.layers[index].visible = value.as_bool().unwrap_or(true),
             "opacity" => {
@@ -364,7 +411,7 @@ impl Document {
             }
             "clear" => {
                 self.state.layers[index].pixels.fill(0);
-                self.state.layers[index].extras.clear();
+                self.state.layers[index].extras = Arc::new(vec![]);
             }
             "up" if index + 1 < count => {
                 self.state.layers.swap(index, index + 1);

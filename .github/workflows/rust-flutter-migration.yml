@@ -76,6 +76,7 @@ jobs:
         run: |
           mkdir -p dist
           tar -C migration/flutter/build/linux/x64/release/bundle -czf dist/Velyntora-Drawing-Pruebas-Linux.tar.gz .
+          python3 migration/scripts/package_deb.py --bundle migration/flutter/build/linux/x64/release/bundle --output dist/Velyntora-Drawing-Pruebas_amd64.deb --icon migration/flutter/assets/icon.png
       - name: Package Windows portable
         if: matrix.platform == 'windows'
         shell: pwsh
