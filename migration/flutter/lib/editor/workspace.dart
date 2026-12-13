@@ -274,7 +274,7 @@ class _WorkspaceState extends State<Workspace> {
                       final wide = box.maxWidth >= 800;
                       return Row(
                         children: [
-                          SizedBox(width: wide ? 142 : 66, child: _tools(wide)),
+                          SizedBox(width: wide ? 184 : 66, child: _tools(wide)),
                           Expanded(child: DrawingCanvas(controller: c)),
                           if (wide) SizedBox(width: 224, child: _layers()),
                         ],
@@ -292,6 +292,8 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
   Widget _menuBar() => Container(
+    width: double.infinity,
+    alignment: Alignment.centerLeft,
     color: const Color(0xff202020),
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -358,6 +360,8 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
   Widget _options() => Container(
+    width: double.infinity,
+    alignment: Alignment.centerLeft,
     color: const Color(0xff303030),
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: SingleChildScrollView(
@@ -432,7 +436,12 @@ class _WorkspaceState extends State<Workspace> {
               selectedTileColor: const Color(0xff46554e),
               leading: Icon(t.$2, size: 21),
               title: wide
-                  ? Text(t.$1, style: const TextStyle(fontSize: 12))
+                  ? Text(
+                      t.$1,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    )
                   : null,
               onTap: () => c.settings(selected: t.$1),
             ),

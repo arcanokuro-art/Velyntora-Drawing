@@ -82,7 +82,7 @@ class EditorController extends ChangeNotifier {
         throw StateError('La imagen supera el límite de 6000 píxeles por lado');
       }
       final rgba = await frame.image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
+        format: ui.ImageByteFormat.rawStraightRgba,
       );
       if (rgba == null) throw StateError('No se pudo leer la imagen');
       await create(frame.image.width, frame.image.height);
