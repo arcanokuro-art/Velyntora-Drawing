@@ -26,7 +26,8 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [x] Selecciones rectangular/elíptica/lazo/varita; añadir, restar, intersecar e invertir; máscara exacta de pintura, mover píxeles/selección, portapapeles interno, tampón y recoloración. Figuras rellenas y giros/volteos de la capa activa.
 - [ ] Validar estos controles y gestos en dispositivos físicos; las pruebas automatizadas no sustituyen esa revisión.
 - [ ] Texto editable y transformación no destructiva de imágenes.
-- [ ] Resto de efectos, ajustes y formatos (ORA, JPEG/WebP exportación, PDF, impresión, etc.).
+- [x] Siete efectos de píxeles y ocho ajustes de color con controles en Flutter; comparados con 3840 píxeles del C++ original, incluyendo alfa parcial. Desenfoque con memoria auxiliar limitada a filas.
+- [ ] Interfaz de curvas de color por canal y formatos adicionales (ORA, JPEG/WebP exportación, PDF, impresión, etc.).
 - [ ] MI-GAN, recuperación automática, administración de memoria y pruebas físicas de lápiz/gestos.
 - [ ] Migrar la pantalla de inicio original y sus accesos de creación/apertura.
 - [ ] Diseño nuevo para celulares: deliberadamente pospuesto por decisión del usuario.

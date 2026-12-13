@@ -250,3 +250,23 @@ fn brush_pixels_match_the_cpp_engine_across_all_nine_categories() {
         }
     }
 }
+#[test]
+fn move_preview_uses_original_pixels_and_commits_a_single_undo() {
+    let mut d = Document::new(8, 1).unwrap();
+    d.state.layers[0].pixels.fill(0);
+    d.state.layers[0].pixels.set(0, 0, 0xffff0000);
+    d.select_region("rectangle", &[[0., 0.], [1., 1.]], "replace", 0)
+        .unwrap();
+    d.preview_move(1, 0, true).unwrap();
+    d.preview_move(3, 0, true).unwrap();
+    assert_eq!(d.pixel(1, 0), 0);
+    assert_eq!(d.pixel(3, 0), 0xffff0000);
+    d.end();
+    d.undo();
+    assert_eq!(d.pixel(0, 0), 0xffff0000);
+    assert_eq!(d.pixel(3, 0), 0);
+    d.preview_move(5, 0, true).unwrap();
+    d.cancel();
+    assert_eq!(d.pixel(0, 0), 0xffff0000);
+    assert_eq!(d.pixel(5, 0), 0);
+}

@@ -241,6 +241,40 @@ class _WorkspaceState extends State<Workspace> {
       await c.edit(action);
     }
   }
+  Future<void> adjustment(String kind) async {
+    await c.finishCurve();
+    const controls = <String,List<(String,String,double,double,double)>>{
+      'brightness':[('brightness','Brillo',0,-100,100),('contrast','Contraste',0,-100,100)],
+      'hsl':[('hue','Tono',0,-180,180),('saturation','Saturación',100,0,200),('lightness','Luminosidad',0,-100,100)],
+      'posterize':[('bands','Niveles',8,2,256)],
+      'levels':[('black','Negro de entrada',0,0,254),('white','Blanco de entrada',255,1,255),('gamma','Gamma × 100',100,10,300),('outputBlack','Negro de salida',0,0,255),('outputWhite','Blanco de salida',255,0,255)],
+      'auto_levels':[('clip','Recorte del histograma (‰)',5,0,50)],
+    };
+    final fields=controls[kind]??[];
+    final values=<String,double>{for(final f in fields) f.$1:f.$3};
+    if(fields.isNotEmpty){
+      final apply=await showDialog<bool>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setDialog)=>AlertDialog(
+        title:Text(adjustmentNames[kind]!),
+        content:SizedBox(width:400,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          for(final f in fields) ...[Text('${f.$2}: ${values[f.$1]!.round()}'),Slider(min:f.$4,max:f.$5,value:values[f.$1]!,onChanged:(n)=>setDialog(()=>values[f.$1]=n.roundToDouble()))],
+          const Text('Se aplica a la capa activa y respeta la selección. Puedes deshacer el resultado.'),
+        ]))),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Aplicar'))],
+      )));
+      if(apply!=true)return;
+    }
+    await c.edit('adjust',{'kind':kind,...values});
+  }
+  Future<void> effect(int kind) async {
+    await c.finishCurve();
+    double amount=kind==0?5:25;
+    final apply=await showDialog<bool>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setDialog)=>AlertDialog(
+      title:Text(effectNames[kind]),
+      content:SizedBox(width:360,child:Column(mainAxisSize:MainAxisSize.min,children:[Text('Intensidad: ${amount.round()}'),Slider(min:1,max:100,value:amount,onChanged:(n)=>setDialog(()=>amount=n.roundToDouble())),const Text('Se aplica a la capa activa y respeta la selección.')])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Aplicar'))],
+    )));
+    if(apply==true)await c.edit('effect',{'kind':kind,'amount':amount.round()});
+  }
   void help() => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -413,6 +447,8 @@ class _WorkspaceState extends State<Workspace> {
             ),
             child: const Text('Capas'),
           ),
+          PopupMenuButton<String>(tooltip:'Ajustes',child:const Padding(padding:EdgeInsets.all(14),child:Text('Ajustes')),onSelected:(kind)=>run(()=>adjustment(kind)),itemBuilder:(_)=>[for(final entry in adjustmentNames.entries) PopupMenuItem(value:entry.key,child:Text(entry.value))]),
+          PopupMenuButton<int>(tooltip:'Efectos',child:const Padding(padding:EdgeInsets.all(14),child:Text('Efectos')),onSelected:(kind)=>run(()=>effect(kind)),itemBuilder:(_)=>[for(var i=0;i<effectNames.length;i++)PopupMenuItem(value:i,child:Text(effectNames[i]))]),
           TextButton(onPressed: help, child: const Text('Ayuda')),
           const SizedBox(width: 16),
           Text(
@@ -733,3 +769,7 @@ const blendNames = [
   'Tono',
   'Saturación',
 ];
+
+const adjustmentNames=<String,String>{'brightness':'Brillo y contraste','grayscale':'Escala de grises','invert':'Invertir colores','sepia':'Sepia','hsl':'Tono, saturación y luminosidad','levels':'Niveles','auto_levels':'Niveles automáticos','posterize':'Posterizar'};
+
+const effectNames=['Desenfoque','Enfocar','Detectar bordes','Relieve','Pixelar','Ruido','Viñeta'];

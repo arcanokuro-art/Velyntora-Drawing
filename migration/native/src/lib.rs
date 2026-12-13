@@ -1,7 +1,9 @@
+pub mod adjustments;
 pub mod brush;
 pub mod curve;
 pub mod document;
 pub mod editing;
+pub mod effects;
 pub mod pixels;
 pub mod project;
 pub mod selection;
@@ -53,6 +55,11 @@ fn call(v: Value) -> Result<Value, String> {
     }
     let d = r.docs.get_mut(&h).ok_or("Documento cerrado")?;
     match op {
+        "effect" => d.effect(
+            v["kind"].as_u64().unwrap_or(99) as u32,
+            number(&v, "amount", 10.) as i32,
+        )?,
+        "adjust" => d.adjust(v["kind"].as_str().unwrap_or(""), &v)?,
         "info" => {}
         "begin" => d.begin(),
         "end" => d.end(),

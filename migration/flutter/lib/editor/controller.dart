@@ -40,11 +40,13 @@ class EditorController extends ChangeNotifier {
     Map<String, dynamic> args = const {},
   ]) async {
     try {
+      final requestedHandle=handle;
       final result = await engine.command({
         'op': op,
         'handle': handle,
         ...args,
       });
+      if(_disposed||requestedHandle!=handle)return result;
       if (result.containsKey('layers')) {
         layers = (result['layers'] as List).cast<Map<String, dynamic>>();
         active = result['active'] as int;
@@ -129,7 +131,7 @@ class EditorController extends ChangeNotifier {
     if(action=='confirm'){await edit('curve',args);}else{await command('curve',args);}
   }
   Future<void> chooseBrush(int id)async{await finishCurve();await command('brush_configure',{'id':id});brushId=id;tool='Pincel';notifyListeners();}
-  Future<void> selectRegion(String kind,List<Offset> points) async {await command('selection',{'kind':kind,'mode':selectionMode,'points':points.map((p)=>[p.dx,p.dy]).toList(),'tolerance':tolerance});}
+  Future<void> selectRegion(String kind,List<Offset> points) async {await command('selection',{'kind':kind,'mode':['all','none','invert'].contains(kind)?'replace':selectionMode,'points':points.map((p)=>[p.dx,p.dy]).toList(),'tolerance':tolerance});}
 
   Future<Uint8List> png() async {await finishCurve();
     final data = await engine.bytes('render', {
