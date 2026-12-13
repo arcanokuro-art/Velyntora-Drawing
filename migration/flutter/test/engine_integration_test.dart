@@ -98,15 +98,15 @@ void main() {
     await call('curve', {'action': 'down', 'x': 4, 'y': 8});
     await call('curve', {'action': 'move', 'x': 56, 'y': 50});
     final info = await call('curve', {'action': 'up', 'x': 56, 'y': 50});
-    expect(info['curve'], isNotNull);
+    expect((info['curve'] as Map)['group'], isNotNull);
     final confirmed = await call('curve', {
       'action': 'confirm',
       'size': 4,
       'color': 0xff0080ff,
     });
-    expect(confirmed['curve'], isNull);
+    expect((confirmed['curve'] as Map)['group'], isNull);
     final undone = await call('undo');
-    expect(undone['curve'], isNotNull);
+    expect((undone['curve'] as Map)['group'], isNotNull);
   });
   test(
     'invalid engine request returns a Dart exception instead of crashing',
