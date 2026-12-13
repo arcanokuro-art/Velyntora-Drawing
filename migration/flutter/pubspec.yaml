@@ -1,0 +1,32 @@
+name: velyntora_drawing
+description: Editor multiplataforma de Velyntora Drawing.
+publish_to: none
+# No public version for experiments. Stores require internal build metadata.
+environment:
+  sdk: ^3.14.3
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  ffi: ^2.1.4
+  file_picker: ^13.6.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+flutter:
+  uses-material-design: true
+
+flutter_launcher_icons:
+  image_path: assets/icon.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  adaptive_icon_background: '#000000'
+  adaptive_icon_foreground: assets/icon.png
+  windows:
+    generate: true
+    icon_size: 256
+  macos:
+    generate: true

@@ -1,0 +1,61 @@
+# Migración de Velyntora Drawing a Rust + Flutter
+
+Pruebas sin nombre ni número de versión público. Los metadatos internos exigidos por Android/Apple son independientes y no se muestran en el editor.
+
+Esta carpeta es un **editor funcional en migración**, no una conversión completa ni un sustituto del producto oficial. El código Java/C++ anterior se conserva para comparar resultados y recuperar funciones pendientes. No se modifica main ni la publicación Reynosa.
+
+## Arquitectura
+
+- `native`: motor Rust independiente de Android; teselas dispersas de 64×64 con copy-on-write para historial. C ABI con propiedad explícita de memoria y handles validados.
+- `flutter`: interfaz Dart/Flutter compartida; menús superiores, herramientas izquierda, capas derecha, lienzo central, paleta y estado inferiores.
+- `flutter/lib/engine`: FFI ejecutada en un isolate dedicado. Se transfieren comandos y vistas limitadas a 1536 por lado, nunca imágenes 6000×6000 por cada evento del lápiz. La exportación sí procesa resolución completa.
+- `scripts/build_native.py`: empaquetado del motor real para cada plataforma.
+
+## Estado verificado
+
+- [x] Crear lienzo hasta 6000×6000, pincel redondo con borde suavizado y presión, lápiz, borrador.
+- [x] Cubeta contigua con tolerancia, cuentagotas, línea recta, rectángulo, elipse y degradado a transparente.
+- [x] Capas, visibilidad, opacidad, duplicación, orden y eliminación. Los 16 modos de mezcla se comparan con 1024 resultados del motor C++ original.
+- [x] Deshacer/rehacer por transacción, cancelar trazos. Límite temporal explícito: 128 estados; falta presupuesto adaptativo y almacenamiento en disco.
+- [x] Lectura VLYCORE v1–v4, escritura compatible; metadatos originales de imagen/texto se preservan hasta editar/rasterizar esa capa.
+- [x] Importar imágenes mediante los codecs Flutter y exportar PNG a resolución completa.
+- [x] Pruebas Rust de compatibilidad binaria, truncamiento, composición alfa y undo; integración Flutter con el motor real y distribución de pantalla grande/estrecha.
+- [ ] Migrar catálogo completo y dinámica de pinceles, especialmente mezcla/acuarela/óleo.
+- [ ] Línea/curva editable con esquinas del editor original. La herramienta «Línea» de la prueba es exclusivamente recta.
+- [ ] Selecciones rectangular/elíptica/lazo/varita, mover píxeles/selección, tampón y recoloración.
+- [ ] Texto editable y transformación no destructiva de imágenes.
+- [ ] Resto de efectos, ajustes y formatos (ORA, JPEG/WebP exportación, PDF, impresión, etc.).
+- [ ] MI-GAN, recuperación automática, administración de memoria y pruebas físicas de lápiz/gestos.
+- [ ] Diseño nuevo para celulares: deliberadamente pospuesto por decisión del usuario.
+- [ ] Validación funcional y rendimiento en equipos reales de las seis familias de dispositivos.
+
+No sustituir documentos originales por archivos guardados desde esta prueba sin respaldo.
+
+## Compilar
+
+Requisitos: Flutter **3.50.3**, Rust estable, Python 3 y toolchain del sistema. `flutter pub get` instala las dependencias bloqueadas en `pubspec.lock`.
+
+```sh
+python3 migration/scripts/build_native.py linux
+cd migration/flutter
+flutter pub get
+flutter build linux --release
+```
+
+En Windows, usar `windows` y `flutter build windows`. En macOS, usar `macos`; copiar `flutter/native/libvelyntora_engine.dylib` a `APP/Contents/Frameworks` y firmar la aplicación resultante. Linux/Windows incorporan la biblioteca mediante CMake.
+
+Android: instalar SDK/NDK 28.2.13676358 y `cargo install cargo-ndk --locked`; ejecutar `build_native.py android`, luego `flutter build apk`. El identificador de prueba es `app.velyntora.drawing.migration`, separado de Reynosa, para evitar reemplazarla accidentalmente. El workflow usa la firma estable del repositorio y no expone claves.
+
+iOS/iPadOS: requiere Mac y Xcode. Ejecutar `build_native.py ios` (dispositivo) o `ios-simulator`, luego `flutter build ios`. El archivo xcconfig generado enlaza estáticamente Rust y conserva los símbolos FFI. El artefacto de simulador no se instala en iPhone/iPad físicos; distribución física requiere certificados/provisionamiento Apple.
+
+## Comprobar
+
+```sh
+cargo test --locked --manifest-path migration/native/Cargo.toml
+cargo build --release --locked --manifest-path migration/native/Cargo.toml
+cd migration/flutter
+flutter analyze
+VELYNTORA_ENGINE=/ruta/absoluta/libvelyntora_engine.so flutter test
+```
+
+El workflow `Drawing Rust Flutter migration` compila Linux, Android, Windows, macOS y simulador iOS después de verificar. No publica en Google Play ni reemplaza los artefactos oficiales.

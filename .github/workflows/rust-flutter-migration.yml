@@ -1,0 +1,131 @@
+name: Drawing Rust Flutter migration
+on:
+  push:
+    branches: [codex/rust-flutter-migration]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: drawing-rust-flutter
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: cargo test --locked --manifest-path migration/native/Cargo.toml
+      - run: cargo build --release --locked --manifest-path migration/native/Cargo.toml
+      - working-directory: migration/flutter
+        run: |
+          flutter pub get
+          flutter analyze
+          VELYNTORA_ENGINE="$GITHUB_WORKSPACE/migration/native/target/release/libvelyntora_engine.so" flutter test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tablet-workspace-review
+          path: migration/flutter/build/review/tablet-workspace.png
+  desktop:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+      - run: python migration/scripts/build_native.py ${{ matrix.platform }}
+      - working-directory: migration/flutter
+        run: |
+          flutter pub get
+          flutter build ${{ matrix.platform }} --release --build-name=0.0.0 --build-number=${{ github.run_number }}
+      - if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          app=$(find migration/flutter/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
+          cp migration/flutter/native/libvelyntora_engine.dylib "$app/Contents/Frameworks/"
+          codesign --force --deep --sign - "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velyntora-Drawing-pruebas-${{ matrix.platform }}
+          path: |
+            migration/flutter/build/linux/x64/release/bundle/
+            migration/flutter/build/windows/x64/runner/Release/
+            migration/flutter/build/macos/Build/Products/Release/*.app/
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358' 'platforms;android-36'
+          cargo install cargo-ndk --locked
+      - run: python migration/scripts/build_native.py android
+        env:
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+      - name: Compile signed standalone test APK
+        env:
+          DRAWING_ANDROID_KEYSTORE_BASE64: ${{ secrets.DRAWING_ANDROID_KEYSTORE_BASE64 }}
+          DRAWING_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.DRAWING_ANDROID_KEYSTORE_PASSWORD }}
+          DRAWING_ANDROID_CERT_SHA256: ${{ vars.DRAWING_ANDROID_CERT_SHA256 }}
+        working-directory: migration/flutter
+        shell: bash
+        run: |
+          umask 077
+          export VELYNTORA_KEYSTORE="$RUNNER_TEMP/drawing-migration.p12"
+          trap 'rm -f "$VELYNTORA_KEYSTORE"' EXIT
+          printf '%s' "$DRAWING_ANDROID_KEYSTORE_BASE64" | base64 -d > "$VELYNTORA_KEYSTORE"
+          fingerprint=$(keytool -exportcert -keystore "$VELYNTORA_KEYSTORE" -storetype PKCS12 -alias drawing -storepass:env DRAWING_ANDROID_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          expected=$(printf '%s' "$DRAWING_ANDROID_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$fingerprint" == "$expected" ]]
+          flutter pub get
+          flutter build apk --release --build-name=0.0.0 --build-number=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velyntora-Drawing-pruebas-android
+          path: migration/flutter/build/app/outputs/flutter-apk/app-release.apk
+  apple-mobile:
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: python3 migration/scripts/build_native.py ios-simulator
+      - working-directory: migration/flutter
+        run: |
+          flutter pub get
+          flutter build ios --simulator --no-codesign --build-name=0.0.0 --build-number=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velyntora-Drawing-pruebas-ios-simulator
+          path: migration/flutter/build/ios/iphonesimulator/*.app/

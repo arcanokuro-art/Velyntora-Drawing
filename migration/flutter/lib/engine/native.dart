@@ -1,0 +1,138 @@
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+
+/// This object belongs exclusively to the engine worker isolate.
+class NativeEngine {
+  NativeEngine() : library = _open();
+  final DynamicLibrary library;
+  static DynamicLibrary _open() {
+    final override = Platform.environment['VELYNTORA_ENGINE'];
+    if (override != null) return DynamicLibrary.open(override);
+    if (Platform.isIOS) return DynamicLibrary.process();
+    final name = Platform.isWindows
+        ? 'velyntora_engine.dll'
+        : Platform.isMacOS
+        ? 'libvelyntora_engine.dylib'
+        : 'libvelyntora_engine.so';
+    if (Platform.isAndroid) return DynamicLibrary.open(name);
+    final root = File(Platform.resolvedExecutable).parent.path;
+    final candidates = [
+      '$root/lib/$name',
+      '$root/$name',
+      '$root/../Frameworks/$name',
+      '../native/target/release/$name',
+    ];
+    for (final path in candidates) {
+      if (File(path).existsSync()) return DynamicLibrary.open(path);
+    }
+    return DynamicLibrary.open(name);
+  }
+
+  late final _call = library
+      .lookupFunction<
+        Pointer<Utf8> Function(Pointer<Utf8>),
+        Pointer<Utf8> Function(Pointer<Utf8>)
+      >('vly_call');
+  late final _free = library
+      .lookupFunction<
+        Void Function(Pointer<Utf8>),
+        void Function(Pointer<Utf8>)
+      >('vly_free');
+  late final _render = library
+      .lookupFunction<
+        Uint64 Function(Uint64, Pointer<Uint8>, Size, Size),
+        int Function(int, Pointer<Uint8>, int, int)
+      >('vly_preview');
+  late final _fullRender = library
+      .lookupFunction<
+        Uint64 Function(Uint64, Pointer<Uint8>, Size),
+        int Function(int, Pointer<Uint8>, int)
+      >('vly_render');
+  late final _load = library
+      .lookupFunction<
+        Uint64 Function(Pointer<Uint8>, Size),
+        int Function(Pointer<Uint8>, int)
+      >('vly_load');
+  late final _save = library
+      .lookupFunction<
+        Size Function(Uint64, Pointer<Uint8>, Size),
+        int Function(int, Pointer<Uint8>, int)
+      >('vly_save');
+  late final _import = library
+      .lookupFunction<
+        Int32 Function(Uint64, Pointer<Uint8>, Size),
+        int Function(int, Pointer<Uint8>, int)
+      >('vly_import');
+  Map<String, dynamic> command(Map<String, dynamic> command) {
+    final input = jsonEncode(command).toNativeUtf8();
+    Pointer<Utf8> result = nullptr;
+    try {
+      result = _call(input);
+      final response =
+          jsonDecode(result.toDartString()) as Map<String, dynamic>;
+      if (response['ok'] != true) throw StateError(response['error'] as String);
+      return response['data'] as Map<String, dynamic>;
+    } finally {
+      calloc.free(input);
+      if (result != nullptr) _free(result);
+    }
+  }
+
+  Uint8List render(int handle, int width, int height, {bool full = false}) {
+    final n = width * height * 4;
+    final output = calloc<Uint8>(n);
+    try {
+      final revision = full
+          ? _fullRender(handle, output, n)
+          : _render(handle, output, width, height);
+      if (revision == 0) throw StateError('No se pudo renderizar el lienzo');
+      return Uint8List.fromList(output.asTypedList(n));
+    } finally {
+      calloc.free(output);
+    }
+  }
+
+  Uint8List save(int handle) {
+    final n = _save(handle, nullptr, 0);
+    if (n == 0 || n > 512 * 1024 * 1024) {
+      throw StateError('Proyecto demasiado grande');
+    }
+    final output = calloc<Uint8>(n);
+    try {
+      if (_save(handle, output, n) != n) throw StateError('No se pudo guardar');
+      return Uint8List.fromList(output.asTypedList(n));
+    } finally {
+      calloc.free(output);
+    }
+  }
+
+  int load(Uint8List bytes) {
+    final input = calloc<Uint8>(bytes.length);
+    try {
+      input.asTypedList(bytes.length).setAll(0, bytes);
+      final h = _load(input, bytes.length);
+      if (h == 0) {
+        throw StateError('Proyecto inválido, incompleto o demasiado grande');
+      }
+      return h;
+    } finally {
+      calloc.free(input);
+    }
+  }
+
+  void importPixels(int handle, Uint8List bytes) {
+    final input = calloc<Uint8>(bytes.length);
+    try {
+      input.asTypedList(bytes.length).setAll(0, bytes);
+      if (_import(handle, input, bytes.length) != 1) {
+        throw StateError('No se pudo importar la imagen');
+      }
+    } finally {
+      calloc.free(input);
+    }
+  }
+}

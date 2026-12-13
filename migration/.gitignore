@@ -1,0 +1,6 @@
+native/target/
+flutter/native/
+flutter/android/app/src/main/jniLibs/
+flutter/ios/Flutter/Rust.generated.xcconfig
+*.p12
+*.keystore
