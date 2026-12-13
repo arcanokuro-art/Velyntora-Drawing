@@ -319,7 +319,7 @@ class _ObjectEditorDialogState extends State<ObjectEditorDialog> {
         insetPadding: const EdgeInsets.all(12),
         child: SizedBox(
           width: math.min(1000, screen.width - 24),
-          height: math.min(760, available).clamp(180.0, double.infinity),
+          height: math.min(760.0, available).clamp(180.0, double.infinity),
           child: Column(
             children: [
               Padding(
