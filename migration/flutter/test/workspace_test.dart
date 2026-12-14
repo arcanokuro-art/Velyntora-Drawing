@@ -120,8 +120,10 @@ void main() {
       });
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      c.dispose();
-      await tester.runAsync(() => c.closed);
+      await tester.runAsync(() async {
+        c.dispose();
+        await c.closed;
+      });
     },
   );
   testWidgets(
