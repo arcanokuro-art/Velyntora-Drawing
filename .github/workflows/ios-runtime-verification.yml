@@ -1,37 +1,17 @@
-name: Verify official iOS runtime archive
+name: Verify Apple build host
 on:
   push:
     branches: [codex/ios-runtime-verification]
 permissions:
   contents: read
 jobs:
-  runtime:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+  apple_host:
+    runs-on: macos-15-intel
+    timeout-minutes: 5
     steps:
-      - name: Verify Microsoft's pinned NuGet XCFramework
+      - name: Verify Xcode host availability
         run: |
-          python3 - <<'PY'
-          import urllib.request, pathlib, hashlib, zipfile, plistlib, json, io
-          url='https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.23.2/microsoft.ml.onnxruntime.1.23.2.nupkg'
-          archive=pathlib.Path('onnxruntime-ios.nupkg')
-          with urllib.request.urlopen(url,timeout=90) as response,archive.open('wb') as out:
-              while chunk:=response.read(1024*1024):out.write(chunk)
-          digest=hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()
-          assert digest=='25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a'
-          with zipfile.ZipFile(archive) as z:
-              raw=z.read('runtimes/ios/native/onnxruntime.xcframework.zip')
-          assert hashlib.sha256(raw).hexdigest()=='60cd467b88cbe61142dd3f9f6c1e5f4e1d88e3c48a943335aea7587324d48bb6'
-          with zipfile.ZipFile(io.BytesIO(raw)) as z:
-              name=next(n for n in z.namelist() if n.endswith('onnxruntime.xcframework/Info.plist'))
-              info=plistlib.loads(z.read(name))
-          report={'sha256':digest,'bytes':archive.stat().st_size,'framework':info}
-          pathlib.Path('ios-runtime-report.json').write_text(json.dumps(report,indent=2))
-          print(json.dumps(report,indent=2))
-          PY
-      - name: Verify package signature
-        run: dotnet nuget verify onnxruntime-ios.nupkg --all
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios-runtime-report
-          path: ios-runtime-report.json
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
