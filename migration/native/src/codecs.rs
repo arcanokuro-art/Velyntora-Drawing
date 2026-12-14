@@ -147,7 +147,13 @@ fn compress(bytes: &[u8]) -> Result<Vec<u8>, String> {
     encoder.write_all(bytes).map_err(|e| e.to_string())?;
     encoder.finish().map_err(|e| e.to_string())
 }
-fn pdf(d: &Document, rgba: &[u8]) -> Result<Vec<u8>, String> {
+fn pdf(d: &Document, rgba: &[u8], page: Option<[f64; 3]>) -> Result<Vec<u8>, String> {
+    let [pw, ph, margin] = page.unwrap_or([d.width as f64, d.height as f64, 0.]);
+    let scale = ((pw - 2. * margin) / d.width as f64).min((ph - 2. * margin) / d.height as f64);
+    let iw = d.width as f64 * scale;
+    let ih = d.height as f64 * scale;
+    let tx = (pw - iw) / 2.;
+    let ty = (ph - ih) / 2.;
     let mut rgb = Vec::with_capacity(d.width * d.height * 3);
     let mut alpha = Vec::with_capacity(d.width * d.height);
     for p in rgba.chunks_exact(4) {
@@ -176,13 +182,13 @@ fn pdf(d: &Document, rgba: &[u8]) -> Result<Vec<u8>, String> {
         &mut offsets,
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     );
-    object(&mut out,&mut offsets,format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",d.width,d.height).as_bytes());
+    object(&mut out,&mut offsets,format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",pw,ph).as_bytes());
     object(
         &mut out,
         &mut offsets,
         &stream(
             String::new(),
-            format!("q {} 0 0 {} 0 0 cm /Im0 Do Q", d.width, d.height).as_bytes(),
+            format!("q {iw} 0 0 {ih} {tx} {ty} cm /Im0 Do Q").as_bytes(),
         ),
     );
     object(&mut out,&mut offsets,&stream(format!("/Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask 6 0 R",d.width,d.height),&rgb));
@@ -204,7 +210,7 @@ pub fn export(d: &Document, kind: u32) -> Result<Vec<u8>, String> {
     if kind == 8 {
         return crate::openraster::encode(d);
     }
-    if kind > 10 {
+    if kind > 11 {
         return Err("Formato de exportación inválido".into());
     }
     let rgba = flattened(d);
@@ -290,7 +296,14 @@ pub fn export(d: &Document, kind: u32) -> Result<Vec<u8>, String> {
                 ExtendedColorType::Rgba8,
             )
         }
-        6 => return pdf(d, &rgba),
+        6 => return pdf(d, &rgba, None),
+        11 => {
+            return pdf(
+                d,
+                &rgba,
+                Some(d.print_page.unwrap_or([595.28, 841.89, 18.])),
+            )
+        }
         _ => {
             let mut stream = Cursor::new(Vec::new());
             image::codecs::tiff::TiffEncoder::new(&mut stream)

@@ -3,9 +3,11 @@ pub mod advanced_effects;
 pub mod brush;
 pub mod codecs;
 pub mod curve;
+pub mod dimensions;
 pub mod document;
 pub mod editing;
 pub mod effects;
+pub mod history;
 pub mod image_containers;
 pub mod legacy_raster;
 pub mod objects;
@@ -82,6 +84,17 @@ fn call(v: Value) -> Result<Value, String> {
     let d = r.docs.get_mut(&h).ok_or("Documento cerrado")?;
     match op {
         "advanced_effect" => d.advanced_effect(v["family"].as_str().unwrap_or(""), &v)?,
+        "resize_image" => d.resize_image(
+            v["width"].as_u64().unwrap_or(0) as usize,
+            v["height"].as_u64().unwrap_or(0) as usize,
+            v["method"].as_str().unwrap_or("bilinear"),
+        )?,
+        "resize_canvas" => d.resize_canvas(
+            v["width"].as_u64().unwrap_or(0) as usize,
+            v["height"].as_u64().unwrap_or(0) as usize,
+            v["anchor"].as_u64().unwrap_or(4) as usize,
+        )?,
+        "crop_selection" => d.crop_selection()?,
         "effect" => d.effect(
             v["kind"].as_u64().unwrap_or(99) as u32,
             number(&v, "amount", 10.) as i32,
@@ -99,16 +112,35 @@ fn call(v: Value) -> Result<Value, String> {
             )?;
             return Ok(json!({"job":job}));
         }
+        "configure_history" => d.configure_history(
+            std::path::PathBuf::from(v["path"].as_str().ok_or("Falta directorio de historial")?),
+            v["bytes"].as_u64().unwrap_or(256 * 1024 * 1024),
+        )?,
         "history_budget" => {
             d.set_history_budget(v["bytes"].as_u64().unwrap_or(128 * 1024 * 1024) as usize)
+        }
+        "print_layout" => {
+            let w = v["page_width"].as_f64().ok_or("Falta ancho de papel")?;
+            let h = v["page_height"].as_f64().ok_or("Falta alto de papel")?;
+            let margin = v["margin"].as_f64().unwrap_or(18.);
+            if ![w, h, margin].iter().all(|n| n.is_finite())
+                || !(72. ..=14400.).contains(&w)
+                || !(72. ..=14400.).contains(&h)
+                || margin < 0.
+                || margin * 2. >= w.min(h)
+            {
+                return Err("Tamaño de impresión inválido".into());
+            }
+            d.print_page = Some([w, h, margin]);
+            d.encoded_export = None;
         }
         "discard_export" => d.encoded_export = None,
         "info" => {}
         "begin" => d.begin(),
         "end" => d.end(),
         "cancel" => d.cancel(),
-        "undo" => d.undo(),
-        "redo" => d.redo(),
+        "undo" => d.try_undo()?,
+        "redo" => d.try_redo()?,
         "brush_catalogue" => return Ok(d.brush_catalogue()),
         "brush_configure" => d.brush.configure(v["id"].as_u64().unwrap_or(0) as u32)?,
         "tip_stroke" => d.tip_stroke(

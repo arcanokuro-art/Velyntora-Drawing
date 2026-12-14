@@ -48,6 +48,58 @@ impl Pixels {
         }
         bytes
     }
+    pub fn uniform(&self) -> bool {
+        self.tiles.is_empty()
+    }
+    pub(crate) fn write_sparse(&self, w: &mut impl std::io::Write) -> std::io::Result<()> {
+        crate::history::put(w, self.default)?;
+        crate::history::put(w, self.tiles.len() as u32)?;
+        for ((x, y), tile) in self.tiles.iter() {
+            crate::history::put(w, *x as u32)?;
+            crate::history::put(w, *y as u32)?;
+            let mut bytes = [0u8; AREA * 4];
+            for (i, n) in tile.iter().enumerate() {
+                bytes[i * 4..i * 4 + 4].copy_from_slice(&n.to_le_bytes());
+            }
+            w.write_all(&bytes)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn read_sparse(
+        r: &mut impl std::io::Read,
+        width: usize,
+        height: usize,
+    ) -> std::io::Result<Self> {
+        let default = crate::history::get(r)?;
+        let count = crate::history::get(r)? as usize;
+        if count > width.div_ceil(SIDE) * height.div_ceil(SIDE) {
+            return Err(std::io::Error::other("Demasiadas teselas"));
+        }
+        let mut tiles = BTreeMap::new();
+        for _ in 0..count {
+            let x = crate::history::get(r)? as usize;
+            let y = crate::history::get(r)? as usize;
+            if x >= width.div_ceil(SIDE)
+                || y >= height.div_ceil(SIDE)
+                || tiles.contains_key(&(x, y))
+            {
+                return Err(std::io::Error::other("Tesela inválida"));
+            }
+            let mut tile = [0; AREA];
+            let mut bytes = [0u8; AREA * 4];
+            r.read_exact(&mut bytes)?;
+            for (i, n) in tile.iter_mut().enumerate() {
+                *n = u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+            }
+            tiles.insert((x, y), Arc::new(tile));
+        }
+        Ok(Self {
+            width,
+            height,
+            default,
+            tiles: Arc::new(tiles),
+        })
+    }
     pub fn transparent(&self) -> bool {
         self.default == 0 && self.tiles.is_empty()
     }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
+import 'recent_store.dart';
 import 'document_actions.dart';
 
 /// Original shared desktop/tablet structure and artwork; phone redesign is deferred.
@@ -129,6 +130,61 @@ class _DrawingHomeState extends State<DrawingHome> {
       ),
     ],
   );
+  Widget recentProjects() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 20),
+      const Text(
+        'Copias de proyectos recientes',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const Text(
+        'Copias locales de proyectos abiertos o guardados de hasta 64 MiB. Máximo ocho y 128 MiB en disco. Quitar una copia no elimina el archivo original.',
+      ),
+      if (widget.controller.recents?.entries.isEmpty ?? true)
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text('Todavía no hay copias recientes.'),
+        ),
+      for (final entry
+          in widget.controller.recents?.entries ?? <RecentProject>[])
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            entry.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            DateTime.fromMillisecondsSinceEpoch(entry.created)
+                .toLocal()
+                .toString()
+                .split('.')
+                .first,
+          ),
+          onTap: busy
+              ? null
+              : () => run(() async {
+                  if (!await discard()) return false;
+                  await widget.controller.openRecent(entry);
+                  return true;
+                }),
+          trailing: IconButton(
+            tooltip: 'Quitar copia reciente',
+            onPressed: busy
+                ? null
+                : () => run(() async {
+                    await widget.controller.recents!.remove(entry);
+                    return false;
+                  }),
+            icon: const Icon(Icons.close),
+          ),
+        ),
+      if (widget.controller.recentError != null)
+        const Text('No se pudo actualizar la lista de copias recientes.'),
+    ],
+  );
+
   Widget projects() => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,6 +220,7 @@ class _DrawingHomeState extends State<DrawingHome> {
           ),
         ),
       ),
+      recentProjects(),
       if (busy)
         const Padding(
           padding: EdgeInsets.all(16),
@@ -241,6 +298,7 @@ class _DrawingHomeState extends State<DrawingHome> {
                   ),
                 ),
                 TextButton(onPressed: help, child: const Text('Cómo empezar')),
+                recentProjects(),
                 const SizedBox(height: 16),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),

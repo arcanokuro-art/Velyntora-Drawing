@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas.dart';
+import 'print_service.dart';
+import 'dimensions_dialog.dart';
 import 'effects_dialog.dart';
 import 'document_actions.dart';
 import 'color_curves_dialog.dart';
@@ -129,6 +131,7 @@ class _WorkspaceState extends State<Workspace> {
     if (uri != null) {
       if (selected == null) {
         c.saved(uri.pathSegments.last, epoch: c.lastSavedSnapshotEpoch);
+        await c.rememberProject(bytes, uri.pathSegments.last);
       }
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -390,6 +393,28 @@ class _WorkspaceState extends State<Workspace> {
     await c.edit('adjust', {'kind': kind, ...values});
   }
 
+  Future<void> printCurrent() async {
+    await printDocument(c);
+  }
+
+  Future<void> dimensions(String action) async {
+    await c.finishCurve();
+    if (!mounted) return;
+    if (action == 'crop_selection') {
+      await c.edit(action);
+      return;
+    }
+    final args = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => DimensionsDialog(
+        width: c.width,
+        height: c.height,
+        canvas: action == 'resize_canvas',
+      ),
+    );
+    if (args != null) await c.edit(action, args);
+  }
+
   Future<void> advancedEffect(String family) async {
     await c.finishCurve();
     if (!mounted) return;
@@ -478,7 +503,7 @@ class _WorkspaceState extends State<Workspace> {
       title: const Text('Ayuda · área de trabajo'),
       content: const SingleChildScrollView(
         child: Text(
-          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas y objetos editables. Abrir o exportar ORA intercambia capas rasterizadas, nombres, orden, opacidad y modos de mezcla; no conserva texto editable ni fuentes de objetos. Los grupos ORA aún no se admiten. Exportar PNG o WebP conserva transparencia; JPEG usa fondo blanco. GIF exporta una imagen fija con paleta de hasta 256 colores y transparencia binaria (alfa menor que 128 se vuelve transparente). PPM exporta RGB sobre blanco. También puedes exportar BMP, TGA, TIFF, un icono ICO de hasta 256 píxeles o un PDF de una página del tamaño del lienzo.\n\nEn Ajustes → Curvas de color puedes modificar RGB, rojo, verde, azul y luminosidad con puntos. Cancelar descarta el borrador; Aplicar confirma todas las curvas en un único cambio.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Efectos incluye desenfoques gaussiano, movimiento, radial y zoom; distorsiones, estilos de ilustración, fotografía, patrones y filtros de objeto. Los generadores reemplazan píxeles de la capa o selección y admiten hasta cuatro millones de píxeles. Suavizar borde alfa y Contorno de objeto detectan los límites mediante la transparencia. Cada efecto se puede deshacer. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
+          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nImagen permite redimensionar todas las capas, cambiar el tamaño del lienzo con nueve anclajes o recortar al contorno de la selección. Cambiar el tamaño de imagen rasteriza los objetos; Deshacer recupera dimensiones, capas y fuentes. El historial usa archivos temporales al superar el presupuesto de memoria, con límite de 256 MiB en disco por documento.\n\nGuarda como proyecto .vlycore para conservar capas y objetos editables. Abrir o exportar ORA intercambia capas rasterizadas, nombres, orden, opacidad y modos de mezcla; no conserva texto editable ni fuentes de objetos. Los grupos ORA aún no se admiten. Exportar PNG o WebP conserva transparencia; JPEG usa fondo blanco. GIF exporta una imagen fija con paleta de hasta 256 colores y transparencia binaria (alfa menor que 128 se vuelve transparente). PPM exporta RGB sobre blanco. También puedes exportar BMP, TGA, TIFF, un icono ICO de hasta 256 píxeles o un PDF de una página del tamaño del lienzo.\n\nEn Ajustes → Curvas de color puedes modificar RGB, rojo, verde, azul y luminosidad con puntos. Cancelar descarta el borrador; Aplicar confirma todas las curvas en un único cambio.\n\nArchivo → Imprimir abre el diálogo de impresión del sistema. El dibujo se ajusta centrado al papel conservando la proporción y los márgenes.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Efectos incluye desenfoques gaussiano, movimiento, radial y zoom; distorsiones, estilos de ilustración, fotografía, patrones y filtros de objeto. Los generadores reemplazan píxeles de la capa o selección y admiten hasta cuatro millones de píxeles. Suavizar borde alfa y Contorno de objeto detectan los límites mediante la transparencia. Cada efecto se puede deshacer. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
         ),
       ),
       actions: [
@@ -626,6 +651,7 @@ class _WorkspaceState extends State<Workspace> {
               () => switch (v) {
                 'new' => create(),
                 'home' => returnHome(),
+                'print' => printCurrent(),
                 'open' => open(),
                 'save' => save(),
                 'place' => placeImage(),
@@ -669,6 +695,7 @@ class _WorkspaceState extends State<Workspace> {
                 value: 'save',
                 child: Text('Guardar proyecto'),
               ),
+              const PopupMenuItem(value: 'print', child: Text('Imprimir')),
               const PopupMenuItem(value: 'png', child: Text('Exportar PNG')),
               for (final item in [
                 'JPEG',
@@ -752,6 +779,29 @@ class _WorkspaceState extends State<Workspace> {
             itemBuilder: (_) => [
               for (final entry in adjustmentNames.entries)
                 PopupMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Imagen',
+            child: const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('Imagen'),
+            ),
+            onSelected: (action) => run(() => dimensions(action)),
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'resize_image',
+                child: Text('Tamaño de imagen'),
+              ),
+              const PopupMenuItem(
+                value: 'resize_canvas',
+                child: Text('Tamaño del lienzo'),
+              ),
+              PopupMenuItem(
+                value: 'crop_selection',
+                enabled: c.hasSelection,
+                child: const Text('Recortar a selección (todas las capas)'),
+              ),
             ],
           ),
           PopupMenuButton<String>(
@@ -1121,6 +1171,14 @@ class _WorkspaceState extends State<Workspace> {
         Text('${c.width} × ${c.height} px'),
         const SizedBox(width: 18),
         Text('${c.layers.length} capas'),
+        if (c.historyError != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Tooltip(
+              message: c.historyError!,
+              child: const Icon(Icons.warning_amber, size: 16),
+            ),
+          ),
         if (c.recoveryError != null)
           const Padding(
             padding: EdgeInsets.only(left: 12),

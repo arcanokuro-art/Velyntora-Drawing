@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'recovery_store.dart';
+import 'recent_store.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -51,6 +53,9 @@ class EditorController extends ChangeNotifier {
   bool canUndo = false, canRedo = false, dirty = false;
   String? error;
   String? recoveryError;
+  String? historyError;
+  RecentStore? recents;
+  String? recentError;
   RecoveryStore? recovery;
   Timer? _recoveryTimer;
   bool _recoveryEnabled = false;
@@ -73,11 +78,50 @@ class EditorController extends ChangeNotifier {
         return false;
       }
       recovery = opened;
+      await configureHistory();
+      try {
+        recents = await RecentStore.open(
+          Directory('${opened.directory.path}/recents'),
+        );
+      } catch (e) {
+        recentError = e.toString();
+      }
       return await opened.hasSnapshot();
     } catch (e) {
       recoveryError = e.toString();
       if (!_disposed) notifyListeners();
       return false;
+    }
+  }
+
+  Future<void> rememberProject(Uint8List bytes, String name) async {
+    try {
+      await recents?.add(bytes, name);
+      recentError = null;
+    } catch (e) {
+      recentError = e.toString();
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> openRecent(RecentProject entry) async {
+    if (recents == null)
+      throw StateError('No hay copias recientes disponibles');
+    await open(await recents!.read(entry), entry.title);
+  }
+
+  Future<void> configureHistory() async {
+    if (recovery == null || handle == 0) return;
+    try {
+      await engine.command({
+        'op': 'configure_history',
+        'handle': handle,
+        'path': '${recovery!.directory.path}/history',
+        'bytes': 256 * 1024 * 1024,
+      });
+      historyError = null;
+    } catch (e) {
+      historyError = e.toString();
     }
   }
 
@@ -151,6 +195,7 @@ class EditorController extends ChangeNotifier {
           await engine.command({'op': 'close', 'handle': handle});
         }
         handle = result['handle'] as int;
+        await configureHistory();
         title = result['title'] as String;
         dirty = true;
         final info = await command('info');
@@ -201,6 +246,9 @@ class EditorController extends ChangeNotifier {
       if (result.containsKey('layers')) {
         layers = (result['layers'] as List).cast<Map<String, dynamic>>();
         active = result['active'] as int;
+        width = result['width'] as int;
+        height = result['height'] as int;
+        historyError = result['history_error'] as String?;
         retainedObject = (result['object'] as Map?)?.cast<String, dynamic>();
         canUndo = result['undo'] as bool;
         canRedo = result['redo'] as bool;
@@ -239,6 +287,7 @@ class EditorController extends ChangeNotifier {
     final r = await engine.command({'op': 'new', 'width': w, 'height': h});
     if (handle != 0) await engine.command({'op': 'close', 'handle': handle});
     handle = r['handle'] as int;
+    await configureHistory();
     width = w;
     height = h;
     await clearRecovery();
@@ -265,6 +314,7 @@ class EditorController extends ChangeNotifier {
     }) as int;
     if (handle != 0) await engine.command({'op': 'close', 'handle': handle});
     handle = h;
+    await configureHistory();
     cloneOrigin = null;
     await engine.command({
       'op': 'brush_configure',
@@ -278,6 +328,7 @@ class EditorController extends ChangeNotifier {
     title = name;
     dirty = name.toLowerCase().endsWith('.ora');
     if (dirty) _editEpoch++;
+    if (!dirty) await rememberProject(bytes, name);
     await refresh();
   }
 
@@ -290,6 +341,7 @@ class EditorController extends ChangeNotifier {
       await engine.command({'op': 'close', 'handle': handle});
     }
     handle = h;
+    await configureHistory();
     cloneOrigin = null;
     await clearRecovery();
     final info = await command('info');
@@ -546,6 +598,7 @@ class EditorController extends ChangeNotifier {
     _rendering = true;
     _requested = false;
     final renderingHandle = handle;
+    final renderingWidth = width, renderingHeight = height;
     try {
       final scale = (1536 / width).clamp(0.0, 1.0).clamp(0.0, 1536 / height);
       final w = (width * scale).round().clamp(1, 1536),
@@ -556,7 +609,11 @@ class EditorController extends ChangeNotifier {
         'height': h,
       });
       final next = await _decode(data, w, h);
-      if (_disposed || renderingHandle != handle) {
+      if (_disposed ||
+          renderingHandle != handle ||
+          renderingWidth != width ||
+          renderingHeight != height) {
+        _requested = true;
         next.dispose();
         return;
       }

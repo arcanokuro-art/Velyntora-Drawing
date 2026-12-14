@@ -83,3 +83,12 @@ fn malformed_or_oversized_rasters_are_rejected_before_full_decode() {
     data[16..20].copy_from_slice(&9000u32.to_be_bytes());
     assert!(codecs::decode_image(&data, None).is_err());
 }
+#[test]
+fn print_pdf_fits_the_paper_and_preserves_original_canvas_export() {
+    let d = Document::new(200, 100).unwrap();
+    let pdf = codecs::export(&d, 11).unwrap();
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("/MediaBox [0 0 595.28 841.89]"));
+    let pdf = codecs::export(&d, 6).unwrap();
+    assert!(String::from_utf8_lossy(&pdf).contains("/MediaBox [0 0 200 100]"));
+}

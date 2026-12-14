@@ -47,13 +47,13 @@ with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
         (root / path).mkdir(parents=True, exist_ok=True)
     size = sum(p.stat().st_size for p in payload.rglob('*') if p.is_file())
     (root / 'DEBIAN/control').write_text(f'''Package: velyntora-drawing-pruebas
-Version: 0~rustflutter+6
+Version: 0~rustflutter+7
 Section: graphics
 Priority: optional
 Architecture: amd64
 Maintainer: Velyntora <zaskar.group@gmail.com>
 Installed-Size: {(size + 1023) // 1024}
-Depends: libc6 (>= 2.35), libgtk-3-0 (>= 3.24), libglib2.0-0 (>= 2.56), libstdc++6 (>= 11), libgcc-s1, libepoxy0, libegl1, libgl1
+Depends: libc6 (>= 2.35), libgtk-3-0 (>= 3.24), libglib2.0-0 (>= 2.56), libstdc++6 (>= 11), libgcc-s1, libepoxy0, libegl1, libgl1, libcups2
 Recommends: xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-gnome | xdg-desktop-portal-kde
 Homepage: https://github.com/arcanokuro-art/Velyntora-Drawing
 Description: Velyntora Drawing - prueba de migracion Rust y Flutter

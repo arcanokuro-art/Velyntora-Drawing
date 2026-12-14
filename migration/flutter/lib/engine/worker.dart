@@ -120,6 +120,11 @@ void _entry(SendPort reply) {
             result = TransferableTypedData.fromList([
               engine.save(args['handle'] as int),
             ]);
+          case 'printPdf':
+            engine.command({'op': 'print_layout', ...args});
+            result = TransferableTypedData.fromList([
+              engine.export(args['handle'] as int, 11),
+            ]);
           case 'export':
             result = TransferableTypedData.fromList([
               engine.export(args['handle'] as int, args['kind'] as int),

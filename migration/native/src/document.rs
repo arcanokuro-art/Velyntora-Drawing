@@ -13,6 +13,8 @@ pub struct Layer {
 }
 #[derive(Clone, Debug)]
 pub struct State {
+    pub width: usize,
+    pub height: usize,
     pub layers: Vec<Layer>,
     pub active: usize,
     pub selection: Option<Selection>,
@@ -29,8 +31,11 @@ pub struct Document {
     pub state: State,
     pub revision: u64,
     pub project_version: u8,
-    undo: Vec<State>,
-    redo: Vec<State>,
+    undo: Vec<crate::history::Entry>,
+    redo: Vec<crate::history::Entry>,
+    history_directory: Option<std::path::PathBuf>,
+    history_disk_budget: u64,
+    pub history_error: Option<String>,
     pending: Option<State>,
     pub(crate) clipboard: Option<Clipboard>,
     pub(crate) brush: crate::brush::TipSession,
@@ -40,6 +45,7 @@ pub struct Document {
     preview: Option<Preview>,
     dirty: Option<(usize, usize, usize, usize)>,
     history_budget: usize,
+    pub(crate) print_page: Option<[f64; 3]>,
     pub(crate) encoded_export: Option<(u32, Vec<u8>)>,
     history_estimate: usize,
 }
@@ -52,6 +58,8 @@ impl Document {
             width: w,
             height: h,
             state: State {
+                width: w,
+                height: h,
                 layers: vec![Layer {
                     name: "Fondo".into(),
                     pixels: Pixels::new(w, h, 0xffffffff),
@@ -66,9 +74,13 @@ impl Document {
             },
             revision: 1,
             history_budget: 128 * 1024 * 1024,
+            print_page: None,
             encoded_export: None,
             history_estimate: 0,
             project_version: 2,
+            history_directory: None,
+            history_disk_budget: 256 * 1024 * 1024,
+            history_error: None,
             undo: vec![],
             redo: vec![],
             pending: None,
@@ -108,12 +120,50 @@ impl Document {
         self.undo
             .iter()
             .chain(self.redo.iter())
+            .filter_map(|entry| entry.memory())
             .map(|state| Self::state_bytes(state, &mut seen))
             .sum()
     }
     fn trim_history(&mut self) {
         self.history_estimate = self.history_bytes();
-        while self.history_estimate > self.history_budget && self.undo.len() + self.redo.len() > 1 {
+        while self.history_estimate > self.history_budget {
+            let candidate = self
+                .undo
+                .iter()
+                .position(|e| e.memory().is_some())
+                .map(|i| (false, i))
+                .or_else(|| {
+                    self.redo
+                        .iter()
+                        .position(|e| e.memory().is_some())
+                        .map(|i| (true, i))
+                });
+            let Some((redo, index)) = candidate else {
+                break;
+            };
+            let used = self.disk_bytes();
+            let stack = if redo { &mut self.redo } else { &mut self.undo };
+            if let Some(dir) = &self.history_directory {
+                match crate::history::Archive::save(
+                    stack[index].memory().unwrap(),
+                    dir,
+                    self.history_disk_budget.saturating_sub(used),
+                ) {
+                    Ok(archive) => {
+                        self.history_error = None;
+                        stack[index] = crate::history::Entry::Disk(archive);
+                        self.history_estimate = self.history_bytes();
+                        continue;
+                    }
+                    Err(error) => {
+                        self.history_error = Some(error);
+                    }
+                }
+            }
+            if self.undo.len() + self.redo.len() <= 1 {
+                break;
+            }
+            // Fall back to the original bounded-RAM policy if storage is unavailable/full.
             if !self.undo.is_empty() {
                 self.undo.remove(0);
             } else {
@@ -122,11 +172,42 @@ impl Document {
             self.history_estimate = self.history_bytes();
         }
     }
+    fn disk_bytes(&self) -> u64 {
+        self.undo
+            .iter()
+            .chain(&self.redo)
+            .map(|e| e.disk_bytes())
+            .sum()
+    }
+    pub fn configure_history(
+        &mut self,
+        dir: std::path::PathBuf,
+        budget: u64,
+    ) -> Result<(), String> {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let _probe = tempfile::tempfile_in(&dir).map_err(|e| e.to_string())?;
+        self.history_directory = Some(dir);
+        self.history_disk_budget = budget.clamp(1024 * 1024, 512 * 1024 * 1024);
+        self.history_error = None;
+        while self.disk_bytes() > self.history_disk_budget {
+            if !self.undo.is_empty() {
+                self.undo.remove(0);
+            } else if !self.redo.is_empty() {
+                self.redo.remove(0);
+            } else {
+                break;
+            }
+        }
+        self.trim_history();
+        Ok(())
+    }
     pub fn set_history_budget(&mut self, bytes: usize) {
         self.history_budget = bytes.clamp(16 * 1024, 1024 * 1024 * 1024);
         self.trim_history();
     }
     pub fn begin(&mut self) {
+        self.state.width = self.width;
+        self.state.height = self.height;
         if self.pending.is_none() {
             self.pending = Some(self.state.clone());
             if self.state.curve.is_none() {
@@ -139,7 +220,7 @@ impl Document {
     }
     pub fn end(&mut self) {
         if let Some(old) = self.pending.take() {
-            self.undo.push(old);
+            self.undo.push(crate::history::Entry::Memory(old));
             if self.undo.len() > 128 {
                 self.undo.remove(0);
             }
@@ -150,48 +231,76 @@ impl Document {
     }
     pub fn cancel(&mut self) {
         if let Some(old) = self.pending.take() {
-            self.state = old;
+            self.restore_state(old);
             self.mark_all();
             self.revision += 1;
         }
     }
     pub fn undo(&mut self) {
+        if let Err(e) = self.try_undo() {
+            self.history_error = Some(e);
+        }
+    }
+    pub fn try_undo(&mut self) -> Result<(), String> {
         if self.state.curve.is_some() {
             if let Some(previous) = self.curve_session.undo.pop() {
                 self.curve_session.redo.push(self.state.curve.clone());
                 self.state.curve = previous;
                 self.curve_session.selected = None;
-                return;
+                return Ok(());
             }
         }
 
         self.end();
-        if let Some(s) = self.undo.pop() {
-            self.redo.push(self.state.clone());
-            self.state = s;
+        if let Some(entry) = self.undo.last_mut() {
+            let s = entry.load()?;
+            self.undo.pop();
+            self.redo
+                .push(crate::history::Entry::Memory(self.state.clone()));
+            self.restore_state(s);
             self.trim_history();
             self.mark_all();
             self.revision += 1;
         }
+        Ok(())
     }
     pub fn redo(&mut self) {
+        if let Err(e) = self.try_redo() {
+            self.history_error = Some(e);
+        }
+    }
+    pub fn try_redo(&mut self) -> Result<(), String> {
         if let Some(next) = self.curve_session.redo.pop() {
             self.curve_session.undo.push(self.state.curve.clone());
             self.state.curve = next;
             self.curve_session.selected = None;
-            return;
+            return Ok(());
         }
 
-        if let Some(s) = self.redo.pop() {
-            self.undo.push(self.state.clone());
-            self.state = s;
+        if let Some(entry) = self.redo.last_mut() {
+            let s = entry.load()?;
+            self.redo.pop();
+            self.undo
+                .push(crate::history::Entry::Memory(self.state.clone()));
+            self.restore_state(s);
             self.trim_history();
             self.mark_all();
             self.revision += 1;
         }
+        Ok(())
+    }
+    pub(crate) fn restore_state(&mut self, state: State) {
+        self.width = state.width;
+        self.height = state.height;
+        self.state = state;
+        self.preview = None;
+        self.encoded_export = None;
+        self.stroke_coverage = None;
+        self.sampled_target = None;
+        self.curve_session = crate::curve::CurveSession::default();
     }
     pub fn info(&self) -> Value {
-        json!({"history_bytes":self.history_estimate,"history_budget":self.history_budget,"undo_steps":self.undo.len(),"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty()||!self.curve_session.undo.is_empty(),"redo":!self.redo.is_empty()||!self.curve_session.redo.is_empty(),"curve":self.curve_info(),"selection":self.selection_info(),"clipboard":self.clipboard.is_some(),"object":self.object_info(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
+        json!({"history_disk_bytes":self.disk_bytes(),"history_disk_budget":self.history_disk_budget,"history_error":self.history_error,"history_bytes":self.history_estimate,"history_budget":self.history_budget,"undo_steps":self.undo.len(),"width":self.width,"height":self.height,"active":self.state.active,"revision":self.revision,"undo":!self.undo.is_empty()||!self.curve_session.undo.is_empty(),"redo":!self.redo.is_empty()||!self.curve_session.redo.is_empty(),"curve":self.curve_info(),"selection":self.selection_info(),"clipboard":self.clipboard.is_some(),"object":self.object_info(),"layers":self.state.layers.iter().map(|l|json!({"name":l.name,"visible":l.visible,"opacity":l.opacity,"mode":l.mode})).collect::<Vec<_>>()})
     }
     pub fn pixel(&self, x: usize, y: usize) -> u32 {
         self.state

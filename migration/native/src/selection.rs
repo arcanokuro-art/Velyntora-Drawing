@@ -29,6 +29,27 @@ impl Selection {
             0
         }
     }
+    pub(crate) fn write_history(&self, w: &mut impl std::io::Write) -> std::io::Result<()> {
+        for n in self.bits.iter() {
+            w.write_all(&n.to_le_bytes())?;
+        }
+        Ok(())
+    }
+    pub(crate) fn read_history(
+        r: &mut impl std::io::Read,
+        w: usize,
+        h: usize,
+    ) -> std::io::Result<Self> {
+        let mut mask = Self::empty(w, h);
+        let mut words = vec![0; (w * h).div_ceil(64)];
+        for n in &mut words {
+            let mut b = [0; 8];
+            r.read_exact(&mut b)?;
+            *n = u64::from_le_bytes(b);
+        }
+        mask.bits = Arc::new(words);
+        Ok(mask)
+    }
     pub fn get(&self, x: usize, y: usize) -> bool {
         if x >= self.width || y >= self.height {
             return false;
