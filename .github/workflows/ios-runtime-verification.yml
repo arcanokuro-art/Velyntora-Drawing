@@ -1,0 +1,31 @@
+name: Verify official iOS runtime archive
+on:
+  push:
+    branches: [codex/ios-runtime-verification]
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify official ONNX Runtime Apple archive
+        run: |
+          python3 - <<'PY'
+          import urllib.request, pathlib, hashlib, zipfile, plistlib, json
+          url='https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.23.0.zip'
+          archive=pathlib.Path('onnxruntime-ios.zip')
+          with urllib.request.urlopen(url,timeout=90) as response,archive.open('wb') as out:
+              while chunk:=response.read(1024*1024):out.write(chunk)
+          digest=hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()
+          with zipfile.ZipFile(archive) as z:
+              name=next(n for n in z.namelist() if n.endswith('onnxruntime.xcframework/Info.plist'))
+              info=plistlib.loads(z.read(name))
+          report={'sha256':digest,'bytes':archive.stat().st_size,'framework':info}
+          pathlib.Path('ios-runtime-report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-runtime-report
+          path: ios-runtime-report.json
