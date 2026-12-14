@@ -313,8 +313,9 @@ class _WorkspaceState extends State<Workspace> {
         context: context,
         builder: (_) => const ColorCurvesDialog(),
       );
-      if (tables != null)
+      if (tables != null) {
         await c.edit('adjust', {'kind': 'curves', 'tables': tables});
+      }
       return;
     }
     const controls = <String, List<(String, String, double, double, double)>>{

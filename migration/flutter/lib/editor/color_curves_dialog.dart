@@ -72,7 +72,7 @@ class _ColorCurvesDialogState extends State<ColorCurvesDialog> {
         return;
       }
       if (points.length >= 16) return;
-      final x = p.dx.roundToDouble().clamp(1, 254);
+      final x = p.dx.roundToDouble().clamp(1.0, 254.0);
       if (points.any((v) => (v.dx - x).abs() < 1)) return;
       setState(() {
         points.add(Offset(x, p.dy.roundToDouble()));
@@ -130,11 +130,12 @@ class _ColorCurvesDialogState extends State<ColorCurvesDialog> {
                     DropdownMenuItem(value: i, child: Text(labels[i])),
                 ],
                 onChanged: (n) {
-                  if (n != null)
+                  if (n != null) {
                     setState(() {
                       channel = n;
                       selected = 0;
                     });
+                  }
                 },
               ),
               const Text(

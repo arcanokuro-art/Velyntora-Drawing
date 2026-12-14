@@ -26,9 +26,10 @@ class _DrawingHomeState extends State<DrawingHome> {
     try {
       if (await action() && mounted) widget.onOpened();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -181,7 +182,7 @@ class _DrawingHomeState extends State<DrawingHome> {
       child: LayoutBuilder(
         builder: (context, box) {
           if (box.maxWidth >= 700 &&
-              (box.maxHeight >= 600 || box.maxWidth >= 1000))
+              (box.maxHeight >= 600 || box.maxWidth >= 1000)) {
             return Row(
               children: [
                 Expanded(
@@ -218,6 +219,7 @@ class _DrawingHomeState extends State<DrawingHome> {
                 ),
               ],
             );
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
