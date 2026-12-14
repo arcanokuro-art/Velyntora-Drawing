@@ -23,7 +23,7 @@ fn lossless_formats_roundtrip_full_resolution_and_transparency() {
         (7, ImageFormat::Tiff),
     ] {
         let encoded = codecs::export(&d, kind).unwrap();
-        let decoded = codecs::decode_image(&encoded, Some(format)).unwrap();
+        let decoded = codecs::decode_image(&encoded, None).unwrap();
         assert_eq!(decoded.dimensions(), (8, 8));
         for y in 0..8 {
             for x in 0..8 {

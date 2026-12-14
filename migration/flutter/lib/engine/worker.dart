@@ -124,6 +124,15 @@ void _entry(SendPort reply) {
             result = TransferableTypedData.fromList([
               engine.export(args['handle'] as int, args['kind'] as int),
             ]);
+          case 'decodeImage':
+            result = TransferableTypedData.fromList([
+              engine.decodeImage(
+                (args['bytes'] as TransferableTypedData)
+                    .materialize()
+                    .asUint8List(),
+                hint: args['hint'] as int? ?? -1,
+              ),
+            ]);
           case 'loadImage':
             result = engine.loadImage(
               (args['bytes'] as TransferableTypedData)

@@ -135,6 +135,15 @@ class NativeEngine {
     }
   }
 
+  Uint8List decodeImage(Uint8List bytes, {int hint = -1}) {
+    final h = loadImage(bytes, hint: hint);
+    try {
+      return export(h, 0);
+    } finally {
+      command({'op': 'close', 'handle': h});
+    }
+  }
+
   Uint8List export(int handle, int kind) {
     final n = _export(handle, kind, nullptr, 0);
     if (n == 0 || n > 512 * 1024 * 1024) {

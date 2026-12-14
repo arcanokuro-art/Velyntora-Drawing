@@ -191,11 +191,17 @@ class _WorkspaceState extends State<Workspace> {
     final file = await FilePicker.pickFile();
     if (file == null) return;
     await c.finishCurve();
+    final source = await file.readAsBytes();
+    final preview = await c.decodeImage(
+      source,
+      hint: file.name.toLowerCase().endsWith('.tga') ? 4 : -1,
+    );
     final draft = await ObjectDraft.decode(
-      await file.readAsBytes(),
+      source,
       c.width,
       c.height,
       name: file.name,
+      decoded: preview,
     );
     await showObject(draft);
   }
@@ -220,11 +226,14 @@ class _WorkspaceState extends State<Workspace> {
         'Selecciona una capa de texto o imagen que conserve su fuente editable.',
       );
     }
+    final source = await c.objectSource();
+    final preview = await c.decodeImage(source);
     final draft = await ObjectDraft.decode(
-      await c.objectSource(),
+      source,
       c.width,
       c.height,
       retained: retained,
+      decoded: preview,
       name: c.layers[c.active]['name'] as String,
     );
     await showObject(draft);

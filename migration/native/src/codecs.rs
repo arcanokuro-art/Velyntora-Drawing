@@ -9,7 +9,7 @@ pub fn decode_image(source: &[u8], hint: Option<ImageFormat>) -> Result<image::R
     let format = image::guess_format(source)
         .ok()
         .or(hint)
-        .ok_or("Formato de imagen no reconocido")?;
+        .unwrap_or(ImageFormat::Tga);
     let (w, h) = image::ImageReader::with_format(Cursor::new(source), format)
         .into_dimensions()
         .map_err(|e| e.to_string())?;

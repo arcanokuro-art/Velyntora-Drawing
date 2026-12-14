@@ -26,9 +26,10 @@ class ObjectDraft {
     int canvasWidth,
     int canvasHeight, {
     Map<String, dynamic>? retained,
+    Uint8List? decoded,
     String name = 'Imagen',
   }) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(decoded ?? bytes);
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
     try {

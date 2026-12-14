@@ -35,3 +35,10 @@ fn unchanged_layers_share_tile_indexes_and_history_does_not_count_pixels_twice()
     assert_eq!(d.state.layers[0].name, "Capa 78");
     assert_eq!(d.pixel(0, 0), 0xff0080ff);
 }
+
+#[test]
+fn serialized_size_cannot_wrap_on_32_bit_android(){
+    let mut d=Document::new(6000,6000).unwrap();
+    for _ in 1..32 {d.layer_command("duplicate",d.state.active,&json!(null)).unwrap();}
+    assert!(velyntora_engine::project::encoded_size(&d)>512*1024*1024);
+}

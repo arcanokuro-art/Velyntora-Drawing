@@ -132,6 +132,13 @@ void main() {
           'kind': kind,
         });
         expect(encoded, isNotEmpty);
+        if (kind == 4 || kind == 7) {
+          final normalized = await engine.bytes('decodeImage', {
+            'bytes': TransferableTypedData.fromList([encoded]),
+          });
+          expect(normalized.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+        }
+
         final reopened = await engine.request('loadImage', {
           'bytes': TransferableTypedData.fromList([encoded]),
           'hint': kind == 4 ? 4 : -1,

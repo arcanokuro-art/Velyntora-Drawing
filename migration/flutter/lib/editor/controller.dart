@@ -305,6 +305,11 @@ class EditorController extends ChangeNotifier {
     await refresh();
   }
 
+  Future<Uint8List> decodeImage(Uint8List bytes, {int hint = -1}) =>
+      engine.bytes('decodeImage', {
+        'bytes': TransferableTypedData.fromList([bytes]),
+        'hint': hint,
+      });
   Future<Uint8List> objectSource() =>
       engine.bytes('objectSource', {'handle': handle, 'index': active});
   Future<void> applyObject(

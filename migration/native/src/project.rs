@@ -159,7 +159,7 @@ pub fn encoded_size(d: &Document) -> usize {
                     .saturating_add(16)
                     .saturating_add(extras)
             })
-            .sum::<usize>(),
+            .fold(0usize,usize::saturating_add),
     )
 }
 /// Stream rows and retained sources without a second full-project allocation.
