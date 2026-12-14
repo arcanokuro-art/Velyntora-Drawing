@@ -10,6 +10,11 @@ expected={'_'+s for s in re.findall(r'pub (?:unsafe )?extern "C" fn (vly_\w+)',(
 if not expected:raise SystemExit('No FFI declarations found')
 if args.platform=='macos':
  binaries=[args.app/'Contents/Frameworks/libvelyntora_engine.dylib']
+ runtime=args.app/'Contents/Frameworks/libonnxruntime.dylib'
+ for arch in ['arm64','x86_64']:
+  exported=subprocess.check_output(['xcrun','nm','-arch',arch,'-gU',str(runtime)],text=True)
+  if not any(line.split()[-1]=='_OrtGetApiBase' for line in exported.splitlines() if line.split()):
+   raise SystemExit(f'ONNX Runtime lacks the {arch} C API')
 else:
  info=plistlib.loads((args.app/'Info.plist').read_bytes())
  binaries=[args.app/info['CFBundleExecutable'],*args.app.glob('*.debug.dylib')]

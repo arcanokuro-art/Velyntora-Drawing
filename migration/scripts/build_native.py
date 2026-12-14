@@ -36,7 +36,7 @@ elif args.platform.startswith('ios'):
     folder=framework/entry['LibraryIdentifier']
     symbols=re.findall(r'pub (?:unsafe )?extern "C" fn (vly_\w+)',(root/'native/src/lib.rs').read_text())
     retain=' '.join('-Wl,-u,_'+symbol for symbol in symbols)
-    config.write_text('OTHER_LDFLAGS = $(inherited) -force_load "'+str(library)+'" '+retain+' -F"'+str(folder)+'" -framework onnxruntime -framework Accelerate -framework Foundation -weak_framework CoreML -lc++ -liconv\n')
+    config.write_text('OTHER_LDFLAGS = $(inherited) -force_load "'+str(library)+'" '+retain+' -force_load "'+str(folder/'onnxruntime.framework/onnxruntime')+'" -framework Accelerate -framework Foundation -weak_framework CoreML -lc++ -liconv\n')
 elif args.platform=='macos':
     libraries=[cargo(t)/'libvelyntora_engine.dylib' for t in ('aarch64-apple-darwin','x86_64-apple-darwin')]
     output=root/'flutter/native/libvelyntora_engine.dylib'

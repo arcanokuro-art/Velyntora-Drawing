@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch pinned offline inference assets at build time, never at app runtime."""
-import argparse, hashlib, pathlib, shutil, tarfile, urllib.request, zipfile, time
+import argparse, hashlib, pathlib, shutil, tarfile, urllib.request, zipfile, time, io
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'vendor/ai'
 MODEL = '6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b'
@@ -39,11 +39,18 @@ def prepare(target):
  license_file=fetch('ONNX-Runtime-LICENSE.txt','https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/LICENSE','2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c')
  copy(license_file,assets/'ONNX-Runtime-LICENSE.txt')
  if target.startswith('ios'):
-  # CocoaPods publishes 1.23.0 for Apple; it exposes the same C API 23 as
-  # desktop/Android 1.23.2. The archive is an official static XCFramework.
-  p=fetch('pod-archive-onnxruntime-c-1.23.0.zip','https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.23.0.zip')
-  out=CACHE/'ios';out.mkdir(exist_ok=True)
-  with zipfile.ZipFile(p) as z:z.extractall(out)
+  # The CocoaPods download host currently has an invalid certificate. Use
+  # Microsoft's signed NuGet package, which contains the same C API 23 SDK.
+  # Both the complete package and the nested XCFramework archive are pinned.
+  p=fetch('Microsoft.ML.OnnxRuntime.1.23.2.nupkg',
+   'https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.23.2/microsoft.ml.onnxruntime.1.23.2.nupkg',
+   '25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a')
+  out=CACHE/'ios-1.23.2';out.mkdir(exist_ok=True)
+  with zipfile.ZipFile(p) as package:
+   nested=package.read('runtimes/ios/native/onnxruntime.xcframework.zip')
+  if hashlib.sha256(nested).hexdigest()!='60cd467b88cbe61142dd3f9f6c1e5f4e1d88e3c48a943335aea7587324d48bb6':
+   raise ValueError('iOS XCFramework SHA-256 mismatch')
+  with zipfile.ZipFile(io.BytesIO(nested)) as archive:archive.extractall(out)
   return out
  name,sha=PINS[target]
  url=(f'https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.23.2/{name}' if target=='android' else f'https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/{name}')
