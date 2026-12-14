@@ -55,11 +55,11 @@ flutter pub get
 flutter build linux --release
 ```
 
-En Windows, usar `windows` y `flutter build windows`. En macOS, usar `macos`; copiar `flutter/native/libvelyntora_engine.dylib` a `APP/Contents/Frameworks` y firmar la aplicación resultante. Linux/Windows incorporan la biblioteca mediante CMake. Linux se compila sobre Ubuntu 22.04 (GLIBC 2.35) para admitir Ubuntu 22.04+ y Debian 12+; el empaquetador rechaza bibliotecas con requisitos GLIBC superiores.
+En Windows, usar `windows` y `flutter build windows`. En macOS, `macos` construye Rust universal arm64/x86_64; copiar `flutter/native/libvelyntora_engine.dylib` a `APP/Contents/Frameworks` y firmar la aplicación resultante. Linux/Windows incorporan la biblioteca mediante CMake. Linux se compila sobre Ubuntu 22.04 (GLIBC 2.35) para admitir Ubuntu 22.04+ y Debian 12+; el empaquetador rechaza bibliotecas con requisitos GLIBC superiores.
 
 Android: instalar SDK/NDK 28.2.13676358 y `cargo install cargo-ndk --locked`; ejecutar `build_native.py android`, luego `flutter build apk`. El identificador de prueba es `app.velyntora.drawing.migration`, separado de Reynosa, para evitar reemplazarla accidentalmente. El workflow usa la firma estable del repositorio y no expone claves.
 
-iOS/iPadOS: requiere Mac y Xcode. Ejecutar `build_native.py ios` (dispositivo) o `ios-simulator`, luego `flutter build ios`. El archivo xcconfig generado enlaza estáticamente Rust y conserva los símbolos FFI. El artefacto de simulador no se instala en iPhone/iPad físicos; distribución física requiere certificados/provisionamiento Apple.
+iOS/iPadOS: requiere Mac y Xcode. Ejecutar `build_native.py ios` (dispositivo) o `ios-simulator`, luego `flutter build ios`. El archivo xcconfig generado enlaza estáticamente Rust y conserva explícitamente los símbolos FFI frente al descarte del enlazador. El simulador incluye Rust arm64 y x86_64 en un archivo universal; CI comprueba las definiciones FFI en las dos arquitecturas de los binarios empaquetados. El artefacto de simulador no se instala en iPhone/iPad físicos; distribución física requiere certificados/provisionamiento Apple.
 
 ## Comprobar
 

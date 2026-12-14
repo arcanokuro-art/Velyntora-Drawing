@@ -80,6 +80,7 @@ jobs:
           app=$(find migration/flutter/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
           cp migration/flutter/native/*.dylib "$app/Contents/Frameworks/"
           codesign --force --deep --sign - "$app"
+          python3 migration/scripts/check_apple_ffi.py "$app" macos
       - name: Package Linux portable
         if: matrix.platform == 'linux'
         run: |
@@ -166,6 +167,7 @@ jobs:
       - run: |
           mkdir -p dist
           app=$(find migration/flutter/build/ios/iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
+          python3 migration/scripts/check_apple_ffi.py "$app" ios-simulator
           ditto -c -k --keepParent "$app" dist/Velyntora-Drawing-Pruebas-iOS-Simulador.zip
       - uses: actions/upload-artifact@v4
         with:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the actual Rust library for the selected Flutter host, without root access."""
-import argparse, os, pathlib, platform, shutil, subprocess
+import argparse, os, pathlib, shutil, subprocess, re
 from prepare_ai import prepare
 root=pathlib.Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser();parser.add_argument('platform',choices=['linux','windows','macos','android','ios','ios-simulator']);args=parser.parse_args()
@@ -17,18 +17,33 @@ if args.platform=='android':
     env=os.environ.copy();env['CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS']='-C link-arg=-Wl,-z,max-page-size=16384';env['CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS']='-C link-arg=-Wl,-z,max-page-size=16384'
     run('cargo','ndk','-t','arm64-v8a','-t','armeabi-v7a','-t','x86_64','--platform','26','-o',str(output),'build','--release','--locked','--manifest-path',str(root/'native/Cargo.toml'),env=env,cwd=root/'native')
 elif args.platform.startswith('ios'):
-    arm=platform.machine() in ('arm64','aarch64')
-    target='aarch64-apple-ios' if args.platform=='ios' else ('aarch64-apple-ios-sim' if arm else 'x86_64-apple-ios')
-    library=cargo(target)/'libvelyntora_engine.a'
+    simulator=args.platform=='ios-simulator'
+    if simulator:
+        # Flutter's simulator bundle has both slices; a host-only Rust archive
+        # silently leaves the other slice without its FFI implementation.
+        libraries=[cargo(t)/'libvelyntora_engine.a' for t in ('aarch64-apple-ios-sim','x86_64-apple-ios')]
+        library=root/'flutter/native/libvelyntora_engine_sim.a'
+        library.parent.mkdir(exist_ok=True)
+        run('xcrun','lipo','-create',*[str(p) for p in libraries],'-output',str(library))
+    else:
+        library=cargo('aarch64-apple-ios')/'libvelyntora_engine.a'
     config=root/'flutter/ios/Flutter/Rust.generated.xcconfig'
     framework=next(ai_root.rglob('onnxruntime.xcframework'))
     import plistlib
     info=plistlib.loads((framework/'Info.plist').read_bytes())
-    simulator=args.platform=='ios-simulator'
-    arch='arm64' if arm else 'x86_64'
-    entry=next(x for x in info['AvailableLibraries'] if (x.get('SupportedPlatformVariant')=='simulator')==simulator and (arch if simulator else 'arm64') in x['SupportedArchitectures'] and x['SupportedPlatform']=='ios')
+    wanted={'arm64','x86_64'} if simulator else {'arm64'}
+    entry=next(x for x in info['AvailableLibraries'] if (x.get('SupportedPlatformVariant')=='simulator')==simulator and wanted.issubset(set(x['SupportedArchitectures'])) and x['SupportedPlatform']=='ios')
     folder=framework/entry['LibraryIdentifier']
-    config.write_text('OTHER_LDFLAGS = $(inherited) -force_load "'+str(library)+'" -F"'+str(folder)+'" -framework onnxruntime -framework Accelerate -framework Foundation -weak_framework CoreML -lc++ -liconv\n')
+    symbols=re.findall(r'pub (?:unsafe )?extern "C" fn (vly_\w+)',(root/'native/src/lib.rs').read_text())
+    retain=' '.join('-Wl,-u,_'+symbol for symbol in symbols)
+    config.write_text('OTHER_LDFLAGS = $(inherited) -force_load "'+str(library)+'" '+retain+' -F"'+str(folder)+'" -framework onnxruntime -framework Accelerate -framework Foundation -weak_framework CoreML -lc++ -liconv\n')
+elif args.platform=='macos':
+    libraries=[cargo(t)/'libvelyntora_engine.dylib' for t in ('aarch64-apple-darwin','x86_64-apple-darwin')]
+    output=root/'flutter/native/libvelyntora_engine.dylib'
+    output.parent.mkdir(exist_ok=True)
+    run('xcrun','lipo','-create',*[str(p) for p in libraries],'-output',str(output))
+    run('install_name_tool','-id','@rpath/libvelyntora_engine.dylib',str(output))
+
 else:
     path=cargo()
     filename={'linux':'libvelyntora_engine.so','windows':'velyntora_engine.dll','macos':'libvelyntora_engine.dylib'}[args.platform]
