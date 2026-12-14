@@ -20,6 +20,14 @@ roxmltree = "0.21"
 tempfile = "3"
 resvg = { version = "0.51.0", default-features = false, features = ["text", "system-fonts"] }
 
+sha2 = "0.10"
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+ort = { version = "=2.0.0-rc.11", default-features = false, features = ["std", "load-dynamic"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+ort = { version = "=2.0.0-rc.11", default-features = false, features = ["std", "alternative-backend"] }
+
 [profile.release]
 lto = true
 codegen-units = 1

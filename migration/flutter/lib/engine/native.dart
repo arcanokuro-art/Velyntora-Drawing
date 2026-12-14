@@ -48,6 +48,26 @@ class NativeEngine {
         Uint64 Function(Uint64, Pointer<Uint8>, Size, Size),
         int Function(int, Pointer<Uint8>, int, int)
       >('vly_preview');
+  late final _aiRender = library
+      .lookupFunction<
+        Uint64 Function(Uint64, Pointer<Uint8>, Size, Size),
+        int Function(int, Pointer<Uint8>, int, int)
+      >('vly_ai_preview');
+  Uint8List aiPreview(int handle, int width, int height) {
+    if (width < 1 || height < 1 || width > 1536 || height > 1536) {
+      throw StateError('Vista previa de IA inválida');
+    }
+    final output = calloc<Uint8>(width * height * 4);
+    try {
+      if (_aiRender(handle, output, width, height) == 0) {
+        throw StateError('Resultado de IA no disponible');
+      }
+      return Uint8List.fromList(output.asTypedList(width * height * 4));
+    } finally {
+      calloc.free(output);
+    }
+  }
+
   late final _fullRender = library
       .lookupFunction<
         Uint64 Function(Uint64, Pointer<Uint8>, Size),

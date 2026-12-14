@@ -1,5 +1,6 @@
 pub mod adjustments;
 pub mod advanced_effects;
+pub mod ai;
 pub mod brush;
 pub mod codecs;
 pub mod curve;
@@ -78,11 +79,16 @@ fn call(v: Value) -> Result<Value, String> {
     }
     let h = v["handle"].as_u64().ok_or("Falta documento")?;
     if op == "close" {
+        ai::cancel(h);
         r.docs.remove(&h);
         return Ok(json!({}));
     }
     let d = r.docs.get_mut(&h).ok_or("Documento cerrado")?;
     match op {
+        "ai_start" => return Ok(json!({"job":ai::start(h,d,&v)?})),
+        "ai_status" => return ai::status(h, v["job"].as_u64().ok_or("Falta tarea")?),
+        "ai_cancel" => ai::cancel(h),
+        "ai_apply" => ai::apply(h, v["job"].as_u64().ok_or("Falta tarea")?, d)?,
         "advanced_effect" => d.advanced_effect(v["family"].as_str().unwrap_or(""), &v)?,
         "resize_image" => d.resize_image(
             v["width"].as_u64().unwrap_or(0) as usize,
@@ -561,4 +567,26 @@ pub unsafe extern "C" fn vly_export(h: u64, kind: u32, out: *mut u8, len: usize)
     }
     d.encoded_export = None;
     n
+}
+/// Preview a completed, unapplied MI-GAN result, bounded to viewport pixels.
+/// # Safety
+/// `out` has width * height * 4 writable bytes; each dimension <= 1536.
+#[no_mangle]
+pub unsafe extern "C" fn vly_ai_preview(h: u64, out: *mut u8, width: usize, height: usize) -> u64 {
+    if out.is_null() || width == 0 || height == 0 || width > 1536 || height > 1536 {
+        return 0;
+    }
+    let Ok(r) = registry().lock() else { return 0 };
+    let Some(d) = r.docs.get(&h) else { return 0 };
+    if ai::preview(
+        h,
+        d,
+        unsafe { std::slice::from_raw_parts_mut(out, width * height * 4) },
+        width,
+        height,
+    ) {
+        d.revision
+    } else {
+        0
+    }
 }

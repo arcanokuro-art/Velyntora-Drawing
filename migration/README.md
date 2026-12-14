@@ -33,7 +33,8 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [x] Impresión mediante el diálogo nativo con PDF compuesto en Rust: ajusta y centra el dibujo al papel y sus márgenes, conserva proporción y resolución. El controlador de impresora debe verificarse físicamente.
 - [x] Tamaño de imagen multicapa con vecino cercano/bilineal premultiplicado; tamaño de lienzo con nueve anclajes y relleno transparente; recorte de todas las capas al contorno de selección. Medidas por píxeles/porcentaje, proporción bloqueable, máximo 6000 por lado y presupuesto conservador de 256 MiB por operación. Deshacer/rehacer restaura las dimensiones. Redimensionar imagen rasteriza los objetos; lienzo/recorte trasladan sus fuentes retenidas.
 - [x] Recuperación automática cada 45 segundos y al pausar: dos generaciones con CRC32, escritura sincronizada y guardado en un hilo Rust desde una instantánea copy-on-write. Recupera capas, fuentes de texto/imagen y curvas sin confirmar; prueba la copia anterior si la reciente está dañada. Al arrancar pregunta si recuperar o descartar.
-- [ ] MI-GAN, límites de memoria para todas las operaciones y pruebas físicas de lápiz/gestos.
+- [x] Eliminar con IA mediante MI-GAN local: máscara por trazos sobre la capa activa, intersección con la selección, SHA-256 del modelo, inferencia en hilo Rust con cancelación ONNX, vista previa antes de aplicar y un paso de Deshacer. Conserva el alfa y todos los píxeles exteriores. Para limitar memoria, procesa un recorte sin reescalar con contexto mínimo de 128 px (objetivo mínimo 512 px) y máximo de cuatro millones de píxeles; las zonas mayores se rechazan sin modificar el documento. Una sola tarea simultánea; la sesión se libera al terminar. El modelo y las licencias se incluyen en el instalador, sin descarga durante el uso.
+- [ ] Límites de memoria para todas las operaciones y pruebas físicas de lápiz/gestos.
 - [x] Pantalla de Inicio con imágenes originales, estructura compartida de escritorio/tableta y accesos a crear, abrir imagen/proyecto, continuar dibujo y ayuda. Volver a Inicio conserva el documento en memoria; crear/abrir otro confirma cambios pendientes. La recuperación se resuelve antes de habilitar Inicio.
 - [x] Copias recientes locales: hasta ocho proyectos de 64 MiB sin comprimir y 128 MiB comprimidos en disco. Se guardan al abrir/guardar proyectos nativos; abrir una copia no depende de permisos sobre el archivo original. Quitar una copia no borra el original.
 - [ ] Validación visual de Inicio en dispositivos físicos.
@@ -62,7 +63,8 @@ iOS/iPadOS: requiere Mac y Xcode. Ejecutar `build_native.py ios` (dispositivo) o
 ## Comprobar
 
 ```sh
-cargo test --locked --manifest-path migration/native/Cargo.toml
+python3 migration/scripts/prepare_ai.py linux
+VELYNTORA_MIGAN_MODEL="$PWD/migration/flutter/assets/remove_ai/migan_pipeline_v2.onnx" VELYNTORA_ORT="$PWD/migration/flutter/native/libonnxruntime.so" cargo test --locked --manifest-path migration/native/Cargo.toml
 cargo build --release --locked --manifest-path migration/native/Cargo.toml
 cd migration/flutter
 flutter analyze
@@ -70,3 +72,7 @@ VELYNTORA_ENGINE=/ruta/absoluta/libvelyntora_engine.so flutter test
 ```
 
 El workflow `Drawing Rust Flutter migration` compila Linux, Android, Windows, macOS y simulador iOS después de verificar. No publica en Google Play ni reemplaza los artefactos oficiales.
+
+### Dependencias de IA
+
+`prepare_ai.py` descarga en compilación el modelo oficial fijado por commit y SHA-256. ONNX Runtime 1.23.2 se fija por SHA-256 para Linux, Windows, macOS y Android; Apple móvil usa el XCFramework estático oficial 1.23.0 (misma C API 23), con mínimo iOS/iPadOS 15.1. Los binarios y el modelo no se guardan en git. La aplicación no requiere conexión para esta función. Las licencias MIT están incluidas como recursos `assets/remove_ai/`; el código Rust de integración usa el paquete `ort` (MIT/Apache-2.0).

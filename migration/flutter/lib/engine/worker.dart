@@ -116,6 +116,14 @@ void _entry(SendPort reply) {
                 full: args['full'] == true,
               ),
             ]);
+          case 'aiPreview':
+            result = TransferableTypedData.fromList([
+              engine.aiPreview(
+                args['handle'] as int,
+                args['width'] as int,
+                args['height'] as int,
+              ),
+            ]);
           case 'save':
             result = TransferableTypedData.fromList([
               engine.save(args['handle'] as int),

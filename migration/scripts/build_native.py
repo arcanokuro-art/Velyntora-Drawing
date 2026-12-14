@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the actual Rust library for the selected Flutter host, without root access."""
 import argparse, os, pathlib, platform, shutil, subprocess
+from prepare_ai import prepare
 root=pathlib.Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser();parser.add_argument('platform',choices=['linux','windows','macos','android','ios','ios-simulator']);args=parser.parse_args()
 def run(*command,**kwargs):subprocess.run(command,check=True,**kwargs)
@@ -9,6 +10,7 @@ def cargo(target=None):
     if target:run('rustup','target','add',target);cmd+=['--target',target]
     run(*cmd)
     return root/'native/target'/ (target or '') /'release'
+ai_root=prepare(args.platform)
 if args.platform=='android':
     output=root/'flutter/android/app/src/main/jniLibs';output.mkdir(parents=True,exist_ok=True)
     run('rustup','target','add','aarch64-linux-android','armv7-linux-androideabi','x86_64-linux-android')
@@ -19,7 +21,14 @@ elif args.platform.startswith('ios'):
     target='aarch64-apple-ios' if args.platform=='ios' else ('aarch64-apple-ios-sim' if arm else 'x86_64-apple-ios')
     library=cargo(target)/'libvelyntora_engine.a'
     config=root/'flutter/ios/Flutter/Rust.generated.xcconfig'
-    config.write_text('OTHER_LDFLAGS = $(inherited) -force_load "'+str(library)+'" -liconv\n')
+    framework=next(ai_root.rglob('onnxruntime.xcframework'))
+    import plistlib
+    info=plistlib.loads((framework/'Info.plist').read_bytes())
+    simulator=args.platform=='ios-simulator'
+    arch='arm64' if arm else 'x86_64'
+    entry=next(x for x in info['AvailableLibraries'] if (x.get('SupportedPlatformVariant')=='simulator')==simulator and (arch if simulator else 'arm64') in x['SupportedArchitectures'] and x['SupportedPlatform']=='ios')
+    folder=framework/entry['LibraryIdentifier']
+    config.write_text('OTHER_LDFLAGS = $(inherited) -force_load "'+str(library)+'" -F"'+str(folder)+'" -framework onnxruntime -framework Accelerate -framework Foundation -weak_framework CoreML -lc++ -liconv\n')
 else:
     path=cargo()
     filename={'linux':'libvelyntora_engine.so','windows':'velyntora_engine.dll','macos':'libvelyntora_engine.dylib'}[args.platform]

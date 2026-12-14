@@ -129,3 +129,6 @@ endif()
 
 # Shared Rust raster engine, built by migration/scripts/build_native.py.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../native/libvelyntora_engine.so" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+
+file(GLOB ORT_LIBRARIES "${CMAKE_CURRENT_SOURCE_DIR}/../native/libonnxruntime*.so")
+install(FILES ${ORT_LIBRARIES} DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)

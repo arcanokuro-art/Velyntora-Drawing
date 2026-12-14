@@ -109,3 +109,6 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
 
 # Shared Rust raster engine, built by migration/scripts/build_native.py.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../native/velyntora_engine.dll" DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+
+file(GLOB ORT_LIBRARIES "${CMAKE_CURRENT_SOURCE_DIR}/../native/onnxruntime*.dll")
+install(FILES ${ORT_LIBRARIES} DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)

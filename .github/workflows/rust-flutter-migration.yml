@@ -18,7 +18,11 @@ jobs:
         with:
           flutter-version: '3.50.3'
           cache: true
+      - run: python3 migration/scripts/prepare_ai.py linux
       - run: cargo test --locked --manifest-path migration/native/Cargo.toml
+        env:
+          VELYNTORA_MIGAN_MODEL: ${{ github.workspace }}/migration/flutter/assets/remove_ai/migan_pipeline_v2.onnx
+          VELYNTORA_ORT: ${{ github.workspace }}/migration/flutter/native/libonnxruntime.so
       - run: cargo build --release --locked --manifest-path migration/native/Cargo.toml
       - working-directory: migration/flutter
         run: |
@@ -74,7 +78,7 @@ jobs:
         shell: bash
         run: |
           app=$(find migration/flutter/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
-          cp migration/flutter/native/libvelyntora_engine.dylib "$app/Contents/Frameworks/"
+          cp migration/flutter/native/*.dylib "$app/Contents/Frameworks/"
           codesign --force --deep --sign - "$app"
       - name: Package Linux portable
         if: matrix.platform == 'linux'
