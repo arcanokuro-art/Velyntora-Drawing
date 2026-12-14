@@ -27,6 +27,23 @@ pub struct CurveSession {
     pub undo: Vec<Option<CurveGroup>>,
     pub redo: Vec<Option<CurveGroup>>,
 }
+impl CurveSession {
+    pub(crate) fn account_memory(&self) -> usize {
+        self.undo
+            .iter()
+            .chain(self.redo.iter())
+            .chain(std::iter::once(&self.backup))
+            .flatten()
+            .map(|g| {
+                g.lines
+                    .iter()
+                    .map(|l| l.nodes.capacity() * std::mem::size_of::<Node>())
+                    .sum::<usize>()
+                    + g.lines.capacity() * std::mem::size_of::<Curve>()
+            })
+            .sum()
+    }
+}
 impl Curve {
     pub fn new(x: f32, y: f32) -> Self {
         Self {

@@ -16,6 +16,7 @@ pub enum Entry {
 pub struct Archive {
     file: File,
     pub bytes: u64,
+    pub(crate) raw_bytes: u64,
 }
 pub fn put(w: &mut impl Write, n: u32) -> std::io::Result<()> {
     w.write_all(&n.to_le_bytes())
@@ -93,10 +94,12 @@ impl Archive {
             Ok(())
         })();
         write.map_err(|e| e.to_string())?;
+        let raw_bytes = out.used;
         let mut limited = out.inner.finish().map_err(|e| e.to_string())?;
         limited.flush().map_err(|e| e.to_string())?;
         Ok(Self {
             bytes: limited.used,
+            raw_bytes,
             file: limited.inner,
         })
     }

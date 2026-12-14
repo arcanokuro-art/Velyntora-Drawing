@@ -50,6 +50,10 @@ pub struct TipSession {
     coverage: Option<Pixels>,
 }
 impl TipSession {
+    pub(crate) fn account_memory(&self, seen: &mut std::collections::HashSet<usize>) -> usize {
+        self.coverage.as_ref().map_or(0, |p| p.account(seen))
+    }
+
     pub fn reset(&mut self) {
         self.remaining = 0.;
         self.started = false;

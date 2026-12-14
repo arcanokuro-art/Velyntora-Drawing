@@ -43,6 +43,17 @@ class NativeEngine {
         Void Function(Pointer<Utf8>),
         void Function(Pointer<Utf8>)
       >('vly_free');
+  late final _lastError = library.lookupFunction<
+      Pointer<Utf8> Function(), Pointer<Utf8> Function()>('vly_last_error');
+  StateError _failure(String fallback) {
+    final text = _lastError();
+    try {
+      final detail = text.toDartString();
+      return StateError(detail.isEmpty ? fallback : detail);
+    } finally {
+      _free(text);
+    }
+  }
   late final _render = library
       .lookupFunction<
         Uint64 Function(Uint64, Pointer<Uint8>, Size, Size),
@@ -60,7 +71,7 @@ class NativeEngine {
     final output = calloc<Uint8>(width * height * 4);
     try {
       if (_aiRender(handle, output, width, height) == 0) {
-        throw StateError('Resultado de IA no disponible');
+        throw _failure('Resultado de IA no disponible');
       }
       return Uint8List.fromList(output.asTypedList(width * height * 4));
     } finally {
@@ -103,7 +114,7 @@ class NativeEngine {
     try {
       input.asTypedList(packet.length).setAll(0, packet);
       if (_objectApply(handle, input, packet.length) != 1) {
-        throw StateError(
+        throw _failure(
           'No se pudo aplicar el objeto. Revisa sus dimensiones, recorte y contenido.',
         );
       }
@@ -115,12 +126,12 @@ class NativeEngine {
   Uint8List objectSource(int handle, int index) {
     final len = _objectSource(handle, index, nullptr, 0);
     if (len == 0 || len > 256 * 1024 * 1024) {
-      throw StateError('Esta capa no tiene una imagen de origen editable');
+      throw _failure('Esta capa no tiene una imagen de origen editable');
     }
     final output = calloc<Uint8>(len);
     try {
       if (_objectSource(handle, index, output, len) != len) {
-        throw StateError('La imagen de origen cambió');
+        throw _failure('La imagen de origen cambió');
       }
       return Uint8List.fromList(output.asTypedList(len));
     } finally {
@@ -144,7 +155,7 @@ class NativeEngine {
       input.asTypedList(bytes.length).setAll(0, bytes);
       final h = _loadImage(input, bytes.length, hint);
       if (h == 0) {
-        throw StateError(
+        throw _failure(
           'No se pudo abrir la imagen. Revisa el formato y el límite de 6000 píxeles por lado.',
         );
       }
@@ -167,13 +178,13 @@ class NativeEngine {
   Uint8List export(int handle, int kind) {
     final n = _export(handle, kind, nullptr, 0);
     if (n == 0 || n > 512 * 1024 * 1024) {
-      throw StateError('No se pudo exportar el documento');
+      throw _failure('No se pudo exportar el documento');
     }
     Pointer<Uint8> output = nullptr;
     try {
       output = calloc<Uint8>(n);
       if (_export(handle, kind, output, n) != n) {
-        throw StateError('No se pudo completar la exportación');
+        throw _failure('No se pudo completar la exportación');
       }
       return Uint8List.fromList(output.asTypedList(n));
     } finally {
@@ -189,7 +200,7 @@ class NativeEngine {
       result = _call(input);
       final response =
           jsonDecode(result.toDartString()) as Map<String, dynamic>;
-      if (response['ok'] != true) throw StateError(response['error'] as String);
+      if (response['ok'] != true) throw _failure(response['error'] as String);
       final data = response['data'] as Map<String, dynamic>;
       if (command['op'] == 'new' || command['op'] == 'recover') {
         _owned.add(data['handle'] as int);
@@ -211,7 +222,7 @@ class NativeEngine {
       final revision = full
           ? _fullRender(handle, output, n)
           : _render(handle, output, width, height);
-      if (revision == 0) throw StateError('No se pudo renderizar el lienzo');
+      if (revision == 0) throw _failure('No se pudo renderizar el lienzo');
       return Uint8List.fromList(output.asTypedList(n));
     } finally {
       calloc.free(output);
@@ -221,11 +232,11 @@ class NativeEngine {
   Uint8List save(int handle) {
     final n = _save(handle, nullptr, 0);
     if (n == 0 || n > 512 * 1024 * 1024) {
-      throw StateError('Proyecto demasiado grande');
+      throw _failure('Proyecto demasiado grande');
     }
     final output = calloc<Uint8>(n);
     try {
-      if (_save(handle, output, n) != n) throw StateError('No se pudo guardar');
+      if (_save(handle, output, n) != n) throw _failure('No se pudo guardar');
       return Uint8List.fromList(output.asTypedList(n));
     } finally {
       calloc.free(output);
@@ -238,7 +249,7 @@ class NativeEngine {
       input.asTypedList(bytes.length).setAll(0, bytes);
       final h = _load(input, bytes.length);
       if (h == 0) {
-        throw StateError(
+        throw _failure(
           'Proyecto inválido, incompleto o demasiado grande. ORA admite hasta 32 capas rasterizadas y 256 MiB de memoria de capas; los grupos no se admiten.',
         );
       }
@@ -260,7 +271,7 @@ class NativeEngine {
     try {
       input.asTypedList(bytes.length).setAll(0, bytes);
       if (_import(handle, input, bytes.length) != 1) {
-        throw StateError('No se pudo importar la imagen');
+        throw _failure('No se pudo importar la imagen');
       }
     } finally {
       calloc.free(input);

@@ -99,7 +99,7 @@ impl Document {
             bytes += layer.name.capacity() + std::mem::size_of::<Layer>();
             bytes += layer.pixels.account(seen);
             if seen.insert(Arc::as_ptr(&layer.extras) as usize) {
-                bytes += layer.extras.len();
+                bytes += layer.extras.capacity();
             }
         }
         if let Some(selection) = &state.selection {
@@ -113,6 +113,57 @@ impl Document {
                 .sum::<usize>();
         }
         bytes
+    }
+    pub(crate) fn preview_allocation(&self, width: usize, height: usize) -> u64 {
+        if self
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.width == width && p.height == height)
+        {
+            0
+        } else {
+            (width as u64) * (height as u64) * 4
+        }
+    }
+    pub(crate) fn state_resident_bytes(&self) -> u64 {
+        Self::state_bytes(&self.state, &mut std::collections::HashSet::new()) as u64
+    }
+    pub(crate) fn account_memory(&self, seen: &mut std::collections::HashSet<usize>) -> u64 {
+        let mut n = Self::state_bytes(&self.state, seen);
+        for state in self
+            .undo
+            .iter()
+            .chain(self.redo.iter())
+            .filter_map(|e| e.memory())
+            .chain(self.pending.iter())
+        {
+            n += Self::state_bytes(state, seen);
+        }
+        if let Some(c) = &self.clipboard {
+            n += c.pixels.account(seen) + c.mask.account(seen);
+        }
+        if let Some(p) = &self.stroke_coverage {
+            n += p.account(seen);
+        }
+        n += self.brush.account_memory(seen) + self.curve_session.account_memory();
+        if let Some(p) = &self.preview {
+            n += p.rgba.capacity();
+        }
+        if let Some((_, bytes)) = &self.encoded_export {
+            n += bytes.capacity();
+        }
+        n as u64
+    }
+    pub(crate) fn restore_bytes(&self, op: &str) -> u64 {
+        let entry = if op == "undo" {
+            self.undo.last()
+        } else {
+            self.redo.last()
+        };
+        match entry {
+            Some(crate::history::Entry::Disk(a)) => a.raw_bytes,
+            _ => 0,
+        }
     }
     fn history_bytes(&self) -> usize {
         let mut seen = std::collections::HashSet::new();

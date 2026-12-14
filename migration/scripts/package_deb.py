@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
         (root / path).mkdir(parents=True, exist_ok=True)
     size = sum(p.stat().st_size for p in payload.rglob('*') if p.is_file())
     (root / 'DEBIAN/control').write_text(f'''Package: velyntora-drawing-pruebas
-Version: 0~rustflutter+7
+Version: 0~rustflutter+8
 Section: graphics
 Priority: optional
 Architecture: amd64
@@ -58,8 +58,8 @@ Recommends: xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-gnom
 Homepage: https://github.com/arcanokuro-art/Velyntora-Drawing
 Description: Velyntora Drawing - prueba de migracion Rust y Flutter
  Editor de dibujo experimental para pantallas grandes.
- Incluye lienzo, capas, herramientas basicas, proyectos VLYCORE y PNG.
- La migracion de todas las funciones del editor original sigue pendiente.
+ Incluye herramientas de dibujo, capas, objetos, efectos e IA sin conexion.
+ Incluye proyectos, recuperacion, historial en disco e impresion nativa.
  Se instala por separado de otras ediciones de Velyntora Drawing.
 ''')
     (root / 'usr/bin/velyntora-drawing-pruebas').write_text('#!/bin/sh\nexec /opt/velyntora-drawing-pruebas/velyntora_drawing "$@"\n')
@@ -82,8 +82,8 @@ Abrir desde el menu de aplicaciones: Velyntora Drawing Pruebas.
 Comando: velyntora-drawing-pruebas
 Desinstalar: sudo apt remove velyntora-drawing-pruebas
 
-Esta es la base de migracion experimental; no incluye aun todas las
-herramientas de la aplicacion original. Conserva copias de tus proyectos.
+Esta es una compilacion experimental de la migracion Rust y Flutter.
+Conserva copias de tus proyectos y revisa los limites documentados.
 Los avisos de dependencias se conservan en:
 /opt/velyntora-drawing-pruebas/data/flutter_assets/NOTICES.Z
 

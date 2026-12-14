@@ -153,6 +153,8 @@ pub fn start(d: &Document, path: PathBuf, title: String) -> Result<u64, String> 
             break;
         }
     }
+    let reservation =
+        crate::resources::Reservation::new(d.state_resident_bytes() + 40 * crate::resources::MIB)?;
     let id = ID.fetch_add(1, Ordering::Relaxed);
     let mut snapshot = Document::new(d.width, d.height)?;
     snapshot.state = d.state.clone();
@@ -162,6 +164,7 @@ pub fn start(d: &Document, path: PathBuf, title: String) -> Result<u64, String> 
     if let Err(e) = std::thread::Builder::new()
         .name("velyntora-recovery".into())
         .spawn(move || {
+            let _reservation = reservation;
             let outcome = checkpoint(&snapshot, &path, &title);
             if let Ok(mut pending) = jobs().lock() {
                 pending.insert(id, Job::Finished(outcome));

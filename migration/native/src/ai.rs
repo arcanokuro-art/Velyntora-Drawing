@@ -176,6 +176,7 @@ pub fn start(handle: u64, d: &Document, v: &Value) -> Result<u64, String> {
     }
     let m = mask(d, &v["strokes"])?;
     let bounds = region(&m)?;
+    let reservation = crate::resources::Reservation::new(crate::resources::ai_workspace(d))?;
     let source = d.state.layers[d.state.active].pixels.clone();
     let model = v["model"].as_str().ok_or("Falta modelo MI-GAN")?.to_owned();
     let lib = v["runtime"].as_str().unwrap_or("").to_owned();
@@ -198,6 +199,7 @@ pub fn start(handle: u64, d: &Document, v: &Value) -> Result<u64, String> {
     let spawned = std::thread::Builder::new()
         .name("velyntora-migan".into())
         .spawn(move || {
+            let _reservation = reservation;
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 infer(id, source, m, bounds, &model, &lib, &cancel)
             }))
@@ -425,4 +427,15 @@ mod tests {
         m.set(5999, 5999, true);
         assert!(region(&m).is_err());
     }
+}
+
+pub(crate) fn account_memory(seen: &mut std::collections::HashSet<usize>) -> u64 {
+    jobs()
+        .lock()
+        .ok()
+        .and_then(|j| {
+            j.as_ref()
+                .and_then(|j| j.result.as_ref().map(|p| p.account(seen) as u64))
+        })
+        .unwrap_or(0)
 }
