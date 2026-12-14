@@ -4,6 +4,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:velyntora_drawing/engine/worker.dart';
 
 void main() {
+  test('OpenRaster export and reopen through the worker preserve layers and curves apply atomically', () async {
+    final engine = await EngineWorker.start();
+    addTearDown(engine.close);
+    final created = await engine.command({
+      'op': 'new',
+      'width': 24,
+      'height': 16,
+    });
+    final h = created['handle'] as int;
+    await engine.command({
+      'op': 'layer',
+      'handle': h,
+      'action': 'add',
+      'index': 0,
+    });
+    final tables = List.generate(5, (_) => List.generate(256, (i) => i));
+    tables[0] = List.generate(256, (i) => 255 - i);
+    await engine.command({
+      'op': 'adjust',
+      'handle': h,
+      'kind': 'curves',
+      'tables': tables,
+    });
+    final ora = await engine.bytes('export', {'handle': h, 'kind': 8});
+    final restored = await engine.request('load', {
+      'bytes': TransferableTypedData.fromList([ora]),
+    }) as int;
+    final info = await engine.command({'op': 'info', 'handle': restored});
+    expect((info['layers'] as List).length, 2);
+    final a = await engine.bytes('render', {
+      'handle': h,
+      'width': 24,
+      'height': 16,
+    });
+    final b = await engine.bytes('render', {
+      'handle': restored,
+      'width': 24,
+      'height': 16,
+    });
+    expect(a, b);
+  });
+
   test('Rust worker draws, saves, reloads and undoes without blocking the UI isolate', () async {
     final engine = await EngineWorker.start();
     addTearDown(engine.dispose);

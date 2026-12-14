@@ -28,10 +28,13 @@ Esta carpeta es un **editor funcional en migración**, no una conversión comple
 - [x] Texto editable con contenido UTF-8, color, familia, negrita/cursiva y ancho de ajuste. Insertar imágenes y volver a editar objetos; mover, redimensionar, girar, voltear y recortar desde la fuente original; vista previa local y confirmación como una transacción. Metadatos compatibles VLYCORE v3/v4 y rasterización explícita reversible.
 - [ ] Validar tipografía y manejo de objetos en dispositivos físicos; se usan fuentes del sistema con sus sustituciones disponibles.
 - [x] Siete efectos de píxeles y ocho ajustes de color con controles en Flutter; comparados con 3840 píxeles del C++ original, incluyendo alfa parcial. Desenfoque con memoria auxiliar limitada a filas.
-- [ ] Interfaz de curvas de color por canal, proyectos ORA e impresión directa.
+- [x] Curvas de color: cinco canales (RGB, rojo, verde, azul y luminosidad), hasta 16 puntos por canal con interpolación lineal, edición gráfica y numérica. Los cinco mapas se validan antes de modificar píxeles y se confirman en una sola transacción; Cancelar no modifica el lienzo. Se aplica primero RGB, después cada color y al final luminosidad.
+- [x] Abrir/exportar OpenRaster `.ora`: hasta 32 capas rasterizadas, orden, nombres UTF-8, opacidad, visibilidad, desplazamientos y capa activa. Los 16 modos conservan el mapeo original; XOR usa la extensión `velyntora:xor` y puede no ser compatible con otros programas. Archivo con `mimetype` primero y sin compresión, PNG de cada capa, imagen combinada y miniatura. Rechaza grupos, modos desconocidos, rutas duplicadas, DTD, XML >1 MiB y proyectos con memoria estimada de capas >256 MiB. No extrae rutas al sistema de archivos. ORA rasteriza objetos; `.vlycore` conserva texto y fuentes editables.
+- [ ] Impresión directa.
 - [x] Recuperación automática cada 45 segundos y al pausar: dos generaciones con CRC32, escritura sincronizada y guardado en un hilo Rust desde una instantánea copy-on-write. Recupera capas, fuentes de texto/imagen y curvas sin confirmar; prueba la copia anterior si la reciente está dañada. Al arrancar pregunta si recuperar o descartar.
 - [ ] MI-GAN, historial en disco, límites de memoria para todas las operaciones y pruebas físicas de lápiz/gestos.
-- [ ] Migrar la pantalla de inicio original y sus accesos de creación/apertura.
+- [x] Pantalla de Inicio con imágenes originales, estructura compartida de escritorio/tableta y accesos a crear, abrir imagen/proyecto, continuar dibujo y ayuda. Volver a Inicio conserva el documento en memoria; crear/abrir otro confirma cambios pendientes. La recuperación se resuelve antes de habilitar Inicio.
+- [ ] Historial de proyectos recientes de Inicio y validación visual en dispositivos físicos.
 - [ ] Diseño nuevo para celulares: deliberadamente pospuesto por decisión del usuario.
 - [ ] Validación funcional y rendimiento en equipos reales de las seis familias de dispositivos.
 

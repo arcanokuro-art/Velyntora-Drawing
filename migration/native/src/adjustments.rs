@@ -22,6 +22,20 @@ fn levels(black: f64, white: f64, gamma: f64, out_black: f64, out_white: f64) ->
         )
     })
 }
+fn curve_map(value: &Value) -> Result<[u32; 256], String> {
+    let values = value
+        .as_array()
+        .filter(|v| v.len() == 256)
+        .ok_or("La curva requiere 256 valores")?;
+    let mut map = [0; 256];
+    for (i, n) in values.iter().enumerate() {
+        map[i] = n
+            .as_u64()
+            .filter(|n| *n <= 255)
+            .ok_or("Valor de curva inválido")? as u32;
+    }
+    Ok(map)
+}
 impl Document {
     pub fn adjust(&mut self, kind: &str, v: &Value) -> Result<(), String> {
         let brightness = parameter(v, "brightness", 0., -100., 100.)?;
@@ -37,6 +51,7 @@ impl Document {
                 *n = i as u32;
             }
         }
+        let mut luminosity = std::array::from_fn::<_, 256, _>(|i| i as u32);
         match kind {
             "grayscale" | "invert" | "sepia" | "hsl" => {}
             "brightness" => {
@@ -70,21 +85,30 @@ impl Document {
                 }
             }
             "curve" => {
-                let values = v["values"].as_array().ok_or("Falta curva")?;
-                if values.len() != 256 {
-                    return Err("La curva requiere 256 valores".into());
-                }
-                let mut map = [0; 256];
-                for (i, n) in values.iter().enumerate() {
-                    map[i] = n
-                        .as_u64()
-                        .filter(|n| *n <= 255)
-                        .ok_or("Valor de curva inválido")? as u32;
-                }
+                let map = curve_map(&v["values"])?;
                 if channel == 0 || channel == 4 {
                     maps = [map; 3];
                 } else {
                     maps[channel - 1] = map;
+                }
+            }
+            "curves" => {
+                let tables = v["tables"]
+                    .as_array()
+                    .filter(|v| v.len() == 5)
+                    .ok_or("Se requieren cinco curvas")?;
+                let master = curve_map(&tables[0])?;
+                for c in 0..3 {
+                    let channel = curve_map(&tables[c + 1])?;
+                    maps[c] = std::array::from_fn(|i| channel[master[i] as usize]);
+                }
+                luminosity = curve_map(&tables[4])?;
+                if maps
+                    .iter()
+                    .chain(std::iter::once(&luminosity))
+                    .all(|map| map.iter().enumerate().all(|(i, n)| *n == i as u32))
+                {
+                    return Ok(());
                 }
             }
             "auto_levels" => {
@@ -217,6 +241,17 @@ impl Document {
                         for (c, n) in rgb.iter_mut().enumerate() {
                             *n = maps[c][*n as usize];
                         }
+                    }
+                }
+                if kind == "curves" {
+                    let old = (299 * rgb[0] + 587 * rgb[1] + 114 * rgb[2] + 500) / 1000;
+                    let val = luminosity[old as usize];
+                    if val != old {
+                        rgb = if old == 0 {
+                            [val; 3]
+                        } else {
+                            rgb.map(|n| ((n * val + old / 2) / old).min(255))
+                        };
                     }
                 }
                 pixels.set(

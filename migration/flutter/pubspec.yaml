@@ -18,6 +18,9 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 flutter:
   uses-material-design: true
+  assets:
+    - assets/velyntora_logo.webp
+    - assets/start_drawing.webp
 
 flutter_launcher_icons:
   image_path: assets/icon.png

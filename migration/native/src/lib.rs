@@ -6,6 +6,7 @@ pub mod document;
 pub mod editing;
 pub mod effects;
 pub mod objects;
+pub mod openraster;
 pub mod pixels;
 pub mod project;
 pub mod recovery;
@@ -321,7 +322,13 @@ pub unsafe extern "C" fn vly_load(data: *const u8, len: usize) -> u64 {
     if data.is_null() || len > 512 * 1024 * 1024 {
         return 0;
     }
-    let Ok(d) = project::decode(unsafe { std::slice::from_raw_parts(data, len) }) else {
+    let input = unsafe { std::slice::from_raw_parts(data, len) };
+    let decoded = if input.starts_with(b"PK\x03\x04") {
+        openraster::decode(input)
+    } else {
+        project::decode(input)
+    };
+    let Ok(d) = decoded else {
         return 0;
     };
     let Ok(mut r) = registry().lock() else {

@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas.dart';
+import 'document_actions.dart';
+import 'color_curves_dialog.dart';
 import 'controller.dart';
 import 'object_model.dart';
 import 'object_dialog.dart';
@@ -42,8 +44,9 @@ const tools = <(String, IconData)>[
 ];
 
 class Workspace extends StatefulWidget {
-  const Workspace({super.key, required this.controller});
+  const Workspace({super.key, required this.controller, this.onHome});
   final EditorController controller;
+  final VoidCallback? onHome;
   @override
   State<Workspace> createState() => _WorkspaceState();
 }
@@ -90,61 +93,16 @@ class _WorkspaceState extends State<Workspace> {
         false;
   }
 
+  Future<void> returnHome() async {
+    widget.onHome?.call();
+  }
+
   Future<void> create() async {
-    final w = TextEditingController(text: '1200'),
-        h = TextEditingController(text: '900');
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Crear ilustración'),
-        content: SizedBox(
-          width: 340,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Dimensiones en píxeles · máximo 6000 por lado'),
-              TextField(
-                controller: w,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Anchura'),
-              ),
-              TextField(
-                controller: h,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Altura'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Crear'),
-          ),
-        ],
-      ),
-    );
-    if (result == true && await discard()) {
-      await c.create(int.tryParse(w.text) ?? 0, int.tryParse(h.text) ?? 0);
-    }
-    w.dispose();
-    h.dispose();
+    await chooseNewDocument(context, c, discard: discard);
   }
 
   Future<void> open() async {
-    final file = await FilePicker.pickFile();
-    if (file == null) return;
-    if (!await discard()) return;
-    final bytes = await file.readAsBytes();
-    if (file.name.toLowerCase().endsWith('.vlycore')) {
-      await c.open(bytes, file.name);
-    } else {
-      await c.importImage(bytes, file.name);
-    }
+    await chooseOpenDocument(context, c, discard: discard);
   }
 
   Future<void> save({bool png = false, String? format}) async {
@@ -159,6 +117,8 @@ class _WorkspaceState extends State<Workspace> {
       bytes: bytes,
       mimeType: selected == null
           ? 'application/octet-stream'
+          : selected == 'ora'
+          ? 'image/openraster'
           : selected == 'pdf'
           ? 'application/pdf'
           : 'image/${selected == 'ico' ? 'x-icon' : selected}',
@@ -348,6 +308,15 @@ class _WorkspaceState extends State<Workspace> {
   Future<void> adjustment(String kind) async {
     await c.finishCurve();
     if (!mounted) return;
+    if (kind == 'curves') {
+      final tables = await showDialog<List<List<int>>>(
+        context: context,
+        builder: (_) => const ColorCurvesDialog(),
+      );
+      if (tables != null)
+        await c.edit('adjust', {'kind': 'curves', 'tables': tables});
+      return;
+    }
     const controls = <String, List<(String, String, double, double, double)>>{
       'brightness': [
         ('brightness', 'Brillo', 0, -100, 100),
@@ -493,7 +462,7 @@ class _WorkspaceState extends State<Workspace> {
       title: const Text('Ayuda · área de trabajo'),
       content: const SingleChildScrollView(
         child: Text(
-          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas. Exportar PNG o WebP conserva transparencia; JPEG usa fondo blanco. También puedes exportar BMP, TGA, TIFF, un icono ICO de hasta 256 píxeles o un PDF de una página del tamaño del lienzo.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
+          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas y objetos editables. Abrir o exportar ORA intercambia capas rasterizadas, nombres, orden, opacidad y modos de mezcla; no conserva texto editable ni fuentes de objetos. Los grupos ORA aún no se admiten. Exportar PNG o WebP conserva transparencia; JPEG usa fondo blanco. También puedes exportar BMP, TGA, TIFF, un icono ICO de hasta 256 píxeles o un PDF de una página del tamaño del lienzo.\n\nEn Ajustes → Curvas de color puedes modificar RGB, rojo, verde, azul y luminosidad con puntos. Cancelar descarta el borrador; Aplicar confirma todas las curvas en un único cambio.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
         ),
       ),
       actions: [
@@ -640,6 +609,7 @@ class _WorkspaceState extends State<Workspace> {
             onSelected: (v) => run(
               () => switch (v) {
                 'new' => create(),
+                'home' => returnHome(),
                 'open' => open(),
                 'save' => save(),
                 'place' => placeImage(),
@@ -650,11 +620,17 @@ class _WorkspaceState extends State<Workspace> {
                 'tga' ||
                 'ico' ||
                 'pdf' ||
-                'tiff' => save(format: v),
+                'tiff' ||
+                'ora' => save(format: v),
                 _ => save(png: true),
               },
             ),
             itemBuilder: (_) => [
+              if (widget.onHome != null)
+                const PopupMenuItem(
+                  value: 'home',
+                  child: Text('Volver a Inicio'),
+                ),
               const PopupMenuItem(
                 value: 'new',
                 child: Text('Crear ilustración'),
@@ -684,6 +660,7 @@ class _WorkspaceState extends State<Workspace> {
                 'ICO',
                 'PDF',
                 'TIFF',
+                'ORA',
               ])
                 PopupMenuItem(
                   value: item.toLowerCase(),
@@ -1184,6 +1161,7 @@ const adjustmentNames = <String, String>{
   'levels': 'Niveles',
   'auto_levels': 'Niveles automáticos',
   'posterize': 'Posterizar',
+  'curves': 'Curvas de color',
 };
 
 const effectNames = [

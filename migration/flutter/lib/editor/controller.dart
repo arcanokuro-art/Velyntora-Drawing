@@ -276,7 +276,8 @@ class EditorController extends ChangeNotifier {
     height = info['height'] as int;
     await clearRecovery();
     title = name;
-    dirty = false;
+    dirty = name.toLowerCase().endsWith('.ora');
+    if (dirty) _editEpoch++;
     await refresh();
   }
 
@@ -404,6 +405,7 @@ class EditorController extends ChangeNotifier {
       'ico': 5,
       'pdf': 6,
       'tiff': 7,
+      'ora': 8,
     };
     final kind = kinds[format];
     if (kind == null) {

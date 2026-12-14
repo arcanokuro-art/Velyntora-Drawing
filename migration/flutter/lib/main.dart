@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'editor/controller.dart';
+import 'editor/home.dart';
 import 'editor/workspace.dart';
 import 'engine/worker.dart';
 
@@ -80,6 +81,7 @@ class _Bootstrap extends StatefulWidget {
 
 class _BootstrapState extends State<_Bootstrap> {
   EditorController? controller;
+  bool editing = false, hasDocument = false, recoveryReady = false;
   String? error;
   @override
   void initState() {
@@ -136,6 +138,12 @@ class _BootstrapState extends State<_Bootstrap> {
       if (restore == true) {
         try {
           await c.restoreRecovery();
+          if (mounted) {
+            setState(() {
+              editing = true;
+              hasDocument = true;
+            });
+          }
         } catch (e) {
           c.recoveryError = e.toString();
           c.settings();
@@ -146,13 +154,17 @@ class _BootstrapState extends State<_Bootstrap> {
               ),
             );
           }
+          if (mounted) setState(() => recoveryReady = true);
           return;
         }
       } else {
         await c.clearRecovery();
       }
     }
-    if (mounted) c.startRecovery();
+    if (mounted) {
+      c.startRecovery();
+      setState(() => recoveryReady = true);
+    }
   }
 
   @override
@@ -163,7 +175,22 @@ class _BootstrapState extends State<_Bootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    if (controller != null) return Workspace(controller: controller!);
+    if (controller != null && recoveryReady) {
+      if (editing) {
+        return Workspace(
+          controller: controller!,
+          onHome: () => setState(() => editing = false),
+        );
+      }
+      return DrawingHome(
+        controller: controller!,
+        hasDocument: hasDocument,
+        onOpened: () => setState(() {
+          editing = true;
+          hasDocument = true;
+        }),
+      );
+    }
     return Scaffold(
       body: Center(
         child: error != null

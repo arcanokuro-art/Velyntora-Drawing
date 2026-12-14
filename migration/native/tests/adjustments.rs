@@ -81,3 +81,62 @@ fn all_seven_effects_match_cpp_including_translucent_pixels() {
         }
     }
 }
+
+#[test]
+fn combined_curves_match_sequential_channels_and_undo_as_one_transaction() {
+    let mut a = Document::new(256, 1).unwrap();
+    for x in 0..256 {
+        a.state.layers[0].pixels.set(
+            x,
+            0,
+            0x80000000 | ((x as u32) << 16) | (((255 - x) as u32) << 8) | ((x * 3 % 256) as u32),
+        );
+    }
+    let bytes = velyntora_engine::project::encode(&a);
+    let mut b = velyntora_engine::project::decode(&bytes).unwrap();
+    let tables: Vec<Vec<u32>> = (0..5)
+        .map(|c| {
+            (0..256)
+                .map(|i| match c {
+                    0 => 255 - i,
+                    1 => (i + 20).min(255),
+                    2 => i / 2,
+                    3 => i,
+                    _ => (i + 10).min(255),
+                })
+                .collect()
+        })
+        .collect();
+    for (channel, values) in tables.iter().enumerate() {
+        b.adjust("curve", &json!({"channel":channel,"values":values}))
+            .unwrap();
+    }
+    a.adjust("curves", &json!({"tables":tables})).unwrap();
+    for x in 0..256 {
+        assert_eq!(a.pixel(x, 0), b.pixel(x, 0));
+    }
+    a.undo();
+    assert_eq!(velyntora_engine::project::encode(&a), bytes);
+    a.redo();
+    for x in 0..256 {
+        assert_eq!(a.pixel(x, 0), b.pixel(x, 0));
+    }
+}
+#[test]
+fn curves_validate_all_tables_before_mutation_and_keep_identity_near_black() {
+    let mut d = Document::new(2, 1).unwrap();
+    d.state.layers[0].pixels.fill(0xff000001);
+    let identity: Vec<u32> = (0..256).collect();
+    let mut tables = vec![identity; 5];
+    let before = velyntora_engine::project::encode(&d);
+    d.adjust("curves", &json!({"tables":tables})).unwrap();
+    assert_eq!(velyntora_engine::project::encode(&d), before);
+    assert_eq!(d.info()["undo_steps"], 0);
+    tables[1][255] = 254;
+    d.adjust("curves", &json!({"tables":tables})).unwrap();
+    assert_eq!(d.pixel(0, 0), 0xff000001);
+    let before = velyntora_engine::project::encode(&d);
+    tables[4][200] = 300;
+    assert!(d.adjust("curves", &json!({"tables":tables})).is_err());
+    assert_eq!(velyntora_engine::project::encode(&d), before);
+}

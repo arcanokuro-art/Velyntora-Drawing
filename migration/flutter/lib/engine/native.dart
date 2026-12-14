@@ -218,7 +218,9 @@ class NativeEngine {
       input.asTypedList(bytes.length).setAll(0, bytes);
       final h = _load(input, bytes.length);
       if (h == 0) {
-        throw StateError('Proyecto inválido, incompleto o demasiado grande');
+        throw StateError(
+          'Proyecto inválido, incompleto o demasiado grande. ORA admite hasta 32 capas rasterizadas y 256 MiB de memoria de capas; los grupos no se admiten.',
+        );
       }
       _owned.add(h);
       return h;

@@ -58,7 +58,7 @@ pub fn open_image(source: &[u8], hint: Option<ImageFormat>) -> Result<Document, 
     d.state.layers[0].name = "Imagen".into();
     Ok(d)
 }
-fn flattened(d: &Document) -> Vec<u8> {
+pub(crate) fn flattened(d: &Document) -> Vec<u8> {
     let mut out = Vec::with_capacity(d.width * d.height * 4);
     let layers: Vec<_> = d
         .state
@@ -135,6 +135,9 @@ fn pdf(d: &Document, rgba: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 pub fn export(d: &Document, kind: u32) -> Result<Vec<u8>, String> {
+    if kind == 8 {
+        return crate::openraster::encode(d);
+    }
     if kind > 7 {
         return Err("Formato de exportación inválido".into());
     }

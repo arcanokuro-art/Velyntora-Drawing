@@ -15,6 +15,9 @@ crc32fast = "1"
 flate2 = {version="1",default-features=false,features=["rust_backend"]}
 image = {version="0.25.10",default-features=false,features=["png","jpeg","webp","gif","bmp","tga","ico","tiff"]}
 
+zip = { version = "0.6.6", default-features = false, features = ["deflate"] }
+roxmltree = "0.21"
+
 [profile.release]
 lto = true
 codegen-units = 1
