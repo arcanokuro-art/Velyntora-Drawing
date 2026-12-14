@@ -40,6 +40,13 @@ pub(crate) fn decode_image_at(
         ico[2] = 1;
         return decode_image_at(&ico, Some(ImageFormat::Ico), depth + 1);
     }
+    if source.len() >= 3
+        && source[0] == b'P'
+        && (b'1'..=b'6').contains(&source[1])
+        && source[2].is_ascii_whitespace()
+    {
+        return crate::pnm::decode(source);
+    }
     let known = image::guess_format(source).ok();
     let head = &source[..source.len().min(4096)];
     if known.is_none() {

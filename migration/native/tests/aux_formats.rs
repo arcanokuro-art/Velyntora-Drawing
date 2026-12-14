@@ -225,3 +225,26 @@ fn static_svg_renders_premultiplied_alpha_and_rejects_unsupported_content() {
         assert!(decode(b).is_err());
     }
 }
+
+#[test]
+fn pnm_crlf_binary_boundaries_comments_and_strict_samples() {
+    let b = b"P6\r\n2 1\r\n255\r\n\x0a\x20\x23\xff\x00\x00";
+    assert_eq!(
+        rgba(&decode(b).unwrap()),
+        [[10, 32, 35, 255], [255, 0, 0, 255]]
+    );
+    assert_eq!(
+        rgba(&decode(b"P3\n# sizes\n2 1\n15\n15 0 0 # red\n0 15 0 #green").unwrap()),
+        [[255, 0, 0, 255], [0, 255, 0, 255]]
+    );
+    for b in [
+        b"P1 1 1 2".as_slice(),
+        b"P2 1 1 15 16",
+        b"P4 9 1\nX",
+        b"P5 1 1 255\n",
+        b"P3 1 1 255 0 0 0 0",
+        b"P6 1 1 255\nxxxx",
+    ] {
+        assert!(decode(b).is_err(), "{b:?}");
+    }
+}

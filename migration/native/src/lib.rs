@@ -11,6 +11,7 @@ pub mod legacy_raster;
 pub mod objects;
 pub mod openraster;
 pub mod pixels;
+pub mod pnm;
 pub mod project;
 pub mod recovery;
 pub mod selection;
