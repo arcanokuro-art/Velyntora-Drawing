@@ -74,4 +74,38 @@ fn real_migan_preserves_alpha_exterior_and_undo() {
     assert!(ai::status(77, bad).unwrap()["error"].is_string());
     assert!(ai::apply(77, bad, &mut d).is_err());
     ai::cancel(77);
+    // Stale results cannot replace edits made while inference was running.
+    let stale = ai::start(
+        77,
+        &d,
+        &json!({"strokes":strokes,"model":model,"runtime":runtime}),
+    )
+    .unwrap();
+    d.resize_canvas(50, 42, 4).unwrap();
+    while ai::status(77, stale).unwrap()["done"] != true {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(ai::apply(77, stale, &mut d).is_err());
+    let mut preview = vec![0; 50 * 42 * 4];
+    assert!(!ai::preview(77, &d, &mut preview, 50, 42));
+    ai::cancel(77);
+    let canceled = ai::start(
+        77,
+        &d,
+        &json!({"strokes":strokes,"model":model,"runtime":runtime}),
+    )
+    .unwrap();
+    ai::cancel(77);
+    loop {
+        let status = ai::status(77, canceled);
+        // Already-finished tasks are discarded immediately by cancel.
+        if status.is_err() || status.as_ref().unwrap()["done"] == true {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(ai::apply(77, canceled, &mut d).is_err());
+    ai::cancel(77);
 }

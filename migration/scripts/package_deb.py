@@ -15,7 +15,7 @@ args = parser.parse_args()
 bundle = args.bundle.resolve()
 output = args.output.resolve()
 icon = args.icon.resolve()
-for name in ('velyntora_drawing', 'lib/libvelyntora_engine.so', 'lib/libflutter_linux_gtk.so', 'lib/libapp.so', 'data/flutter_assets/NOTICES.Z'):
+for name in ('velyntora_drawing', 'lib/libvelyntora_engine.so', 'lib/libflutter_linux_gtk.so', 'lib/libapp.so', 'data/flutter_assets/NOTICES.Z', 'lib/libonnxruntime.so', 'data/flutter_assets/assets/remove_ai/migan_pipeline_v2.onnx'):
     if not (bundle / name).is_file():
         parser.error(f'Incomplete Linux bundle: {name}')
 if not icon.is_file():

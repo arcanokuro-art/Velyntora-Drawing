@@ -510,6 +510,13 @@ class _WorkspaceState extends State<Workspace> {
       ),
       actions: [
         TextButton(
+          onPressed: () => showLicensePage(
+            context: context,
+            applicationName: 'Velyntora Drawing',
+          ),
+          child: const Text('Licencias'),
+        ),
+        TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cerrar'),
         ),

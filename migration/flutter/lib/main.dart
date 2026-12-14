@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'editor/controller.dart';
 import 'editor/home.dart';
@@ -10,6 +12,16 @@ import 'engine/worker.dart';
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final entry in {
+      'MI-GAN': 'MI-GAN-LICENSE.txt',
+      'ONNX Runtime': 'ONNX-Runtime-LICENSE.txt',
+    }.entries) {
+      yield LicenseEntryWithLineBreaks([
+        entry.key,
+      ], await rootBundle.loadString('assets/remove_ai/${entry.value}'));
+    }
+  });
   if (arguments.contains('--smoke-test')) {
     EngineWorker? engine;
     try {
@@ -44,7 +56,53 @@ Future<void> main(List<String> arguments) async {
           pixels[i + 3] != 255) {
         throw StateError('El paquete no dibuja correctamente');
       }
-      engine.dispose();
+      final folder = File(Platform.resolvedExecutable).parent.path;
+      final task = await engine.command({
+        'op': 'ai_start',
+        'handle': handle,
+        'model':
+            '$folder/data/flutter_assets/assets/remove_ai/migan_pipeline_v2.onnx',
+        'runtime': '$folder/lib/libonnxruntime.so',
+        'strokes': [
+          {
+            'size': 4,
+            'points': [
+              [15, 16],
+              [18, 16],
+            ],
+          },
+        ],
+      });
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (true) {
+        final status = await engine.command({
+          'op': 'ai_status',
+          'handle': handle,
+          'job': task['job'],
+        });
+        if (status['done'] == true) {
+          if (status['error'] != null || status['ready'] != true) {
+            throw StateError('IA empaquetada: $status');
+          }
+          break;
+        }
+        if (DateTime.now().isAfter(deadline)) {
+          throw StateError('La IA empaquetada no respondió');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      await engine.bytes('aiPreview', {
+        'handle': handle,
+        'width': 32,
+        'height': 32,
+      });
+      await engine.command({
+        'op': 'ai_apply',
+        'handle': handle,
+        'job': task['job'],
+      });
+      await engine.command({'op': 'undo', 'handle': handle});
+      await engine.close();
       stdout.writeln('VELYNTORA_SMOKE_OK');
       exit(0);
     } catch (e) {

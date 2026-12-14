@@ -55,12 +55,12 @@ fn check_model(path: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-fn runtime(path: &str) -> Result<(), String> {
+fn runtime(_path: &str) -> Result<(), String> {
     static INIT: OnceLock<Result<(), String>> = OnceLock::new();
     INIT.get_or_init(|| {
         #[cfg(not(target_os = "ios"))]
         {
-            ort::init_from(path)
+            ort::init_from(_path)
                 .map_err(|e| e.to_string())?
                 .with_name("Velyntora MI-GAN")
                 .commit();

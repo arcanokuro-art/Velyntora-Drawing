@@ -140,25 +140,29 @@ class _AiDialogState extends State<AiDialog> {
           'job': job,
         });
         if (status['done'] == true) {
-          if (status['error'] != null)
+          if (status['error'] != null) {
             throw StateError(status['error'] as String);
-          if (status['ready'] != true)
+          }
+          if (status['ready'] != true) {
             throw StateError('La tarea fue cancelada');
+          }
           await loadPreview(true);
-          if (mounted)
+          if (mounted) {
             setState(() {
               ready = true;
               busy = false;
             });
+          }
           return;
         }
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           error = e.toString();
           busy = false;
         });
+      }
     }
   }
 
@@ -177,11 +181,12 @@ class _AiDialogState extends State<AiDialog> {
       }
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           error = e.toString();
           closing = false;
         });
+      }
     }
   }
 
