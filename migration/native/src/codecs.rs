@@ -3,13 +3,72 @@ use crate::{document::Document, objects::ObjectRequest, pixels::composite};
 use image::{ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat};
 use std::io::{Cursor, Write};
 pub fn decode_image(source: &[u8], hint: Option<ImageFormat>) -> Result<image::RgbaImage, String> {
+    decode_image_at(source, hint, 0)
+}
+pub(crate) fn decode_image_at(
+    source: &[u8],
+    hint: Option<ImageFormat>,
+    depth: usize,
+) -> Result<image::RgbaImage, String> {
+    if depth > 8 {
+        return Err("Contenedor de imagen demasiado anidado".into());
+    }
     if source.len() > 256 * 1024 * 1024 {
         return Err("Imagen de origen demasiado grande".into());
     }
-    let format = image::guess_format(source)
-        .ok()
-        .or(hint)
-        .unwrap_or(ImageFormat::Tga);
+    if source.first() == Some(&10)
+        && source.get(2) == Some(&1)
+        && source.get(3).is_some_and(|n| [1, 8].contains(n))
+        && hint != Some(ImageFormat::Tga)
+    {
+        return crate::legacy_raster::pcx(source);
+    }
+    if source.starts_with(b"icns")
+        || (source.starts_with(b"RIFF") && source.get(8..12) == Some(b"ACON"))
+        || source.starts_with(&[0, 0, 2, 0])
+    {
+        if source.len() > 64 * 1024 * 1024 {
+            return Err("Contenedor supera 64 MiB".into());
+        }
+        if source.starts_with(b"icns") {
+            return crate::image_containers::icns(source, depth);
+        }
+        if source.starts_with(b"RIFF") {
+            return crate::image_containers::ani(source, depth);
+        }
+        let mut ico = source.to_vec();
+        ico[2] = 1;
+        return decode_image_at(&ico, Some(ImageFormat::Ico), depth + 1);
+    }
+    let known = image::guess_format(source).ok();
+    let head = &source[..source.len().min(4096)];
+    if known.is_none() {
+        let text = String::from_utf8_lossy(head);
+        if text.contains("<svg") {
+            return crate::svg::decode(source);
+        }
+        if text.contains("#define") && text.contains("_width") {
+            return crate::legacy_raster::xbm(source);
+        }
+        if text.contains("XPM")
+            || (text.contains("static") && text.contains("char") && text.contains('{'))
+        {
+            return crate::legacy_raster::xpm(source);
+        }
+    }
+    if source.len() >= 8
+        && [
+            b"idat", b"ftyp", b"moov", b"wide", b"free", b"skip", b"mdat", b"pnot",
+        ]
+        .iter()
+        .any(|tag| source.get(4..8) == Some(tag.as_slice()))
+    {
+        if source.len() > 64 * 1024 * 1024 {
+            return Err("Contenedor supera 64 MiB".into());
+        }
+        return crate::image_containers::quicktime(source, depth);
+    }
+    let format = known.or(hint).unwrap_or(ImageFormat::Tga);
     let (w, h) = image::ImageReader::with_format(Cursor::new(source), format)
         .into_dimensions()
         .map_err(|e| e.to_string())?;
@@ -138,7 +197,7 @@ pub fn export(d: &Document, kind: u32) -> Result<Vec<u8>, String> {
     if kind == 8 {
         return crate::openraster::encode(d);
     }
-    if kind > 7 {
+    if kind > 10 {
         return Err("Formato de exportación inválido".into());
     }
     let rgba = flattened(d);
@@ -151,6 +210,32 @@ pub fn export(d: &Document, kind: u32) -> Result<Vec<u8>, String> {
             h,
             ExtendedColorType::Rgba8,
         ),
+        9 => {
+            let mut rgba = rgba;
+            for p in rgba.chunks_exact_mut(4) {
+                p[3] = if p[3] >= 128 { 255 } else { 0 };
+            }
+            image::codecs::gif::GifEncoder::new_with_speed(&mut out, 10).encode(
+                &rgba,
+                w,
+                h,
+                ExtendedColorType::Rgba8,
+            )
+        }
+        10 => {
+            let mut rgb = Vec::with_capacity(d.width * d.height * 3);
+            for p in rgba.chunks_exact(4) {
+                let a = p[3] as u32;
+                for c in &p[..3] {
+                    rgb.push(((*c as u32 * a + 255 * (255 - a) + 127) / 255) as u8);
+                }
+            }
+            image::codecs::pnm::PnmEncoder::new(&mut out)
+                .with_subtype(image::codecs::pnm::PnmSubtype::Pixmap(
+                    image::codecs::pnm::SampleEncoding::Binary,
+                ))
+                .encode(rgb.as_slice(), w, h, ExtendedColorType::Rgb8)
+        }
         1 => {
             let mut rgb = Vec::with_capacity(d.width * d.height * 3);
             for p in rgba.chunks_exact(4) {

@@ -1,16 +1,20 @@
 pub mod adjustments;
+pub mod advanced_effects;
 pub mod brush;
 pub mod codecs;
 pub mod curve;
 pub mod document;
 pub mod editing;
 pub mod effects;
+pub mod image_containers;
+pub mod legacy_raster;
 pub mod objects;
 pub mod openraster;
 pub mod pixels;
 pub mod project;
 pub mod recovery;
 pub mod selection;
+pub mod svg;
 pub mod vector;
 use document::Document;
 use serde_json::{json, Value};
@@ -76,6 +80,7 @@ fn call(v: Value) -> Result<Value, String> {
     }
     let d = r.docs.get_mut(&h).ok_or("Documento cerrado")?;
     match op {
+        "advanced_effect" => d.advanced_effect(v["family"].as_str().unwrap_or(""), &v)?,
         "effect" => d.effect(
             v["kind"].as_u64().unwrap_or(99) as u32,
             number(&v, "amount", 10.) as i32,

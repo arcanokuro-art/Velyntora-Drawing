@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas.dart';
+import 'effects_dialog.dart';
 import 'document_actions.dart';
 import 'color_curves_dialog.dart';
 import 'controller.dart';
@@ -117,6 +118,8 @@ class _WorkspaceState extends State<Workspace> {
       bytes: bytes,
       mimeType: selected == null
           ? 'application/octet-stream'
+          : selected == 'ppm'
+          ? 'image/x-portable-pixmap'
           : selected == 'ora'
           ? 'image/openraster'
           : selected == 'pdf'
@@ -387,6 +390,18 @@ class _WorkspaceState extends State<Workspace> {
     await c.edit('adjust', {'kind': kind, ...values});
   }
 
+  Future<void> advancedEffect(String family) async {
+    await c.finishCurve();
+    if (!mounted) return;
+    final spec = await chooseEffect(context, family);
+    if (spec == null || !mounted) return;
+    final args = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => EffectDialog(spec: spec, color: c.color.toARGB32()),
+    );
+    if (args != null) await c.edit('advanced_effect', args);
+  }
+
   Future<void> effect(int kind) async {
     await c.finishCurve();
     if (!mounted) return;
@@ -463,7 +478,7 @@ class _WorkspaceState extends State<Workspace> {
       title: const Text('Ayuda · área de trabajo'),
       content: const SingleChildScrollView(
         child: Text(
-          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas y objetos editables. Abrir o exportar ORA intercambia capas rasterizadas, nombres, orden, opacidad y modos de mezcla; no conserva texto editable ni fuentes de objetos. Los grupos ORA aún no se admiten. Exportar PNG o WebP conserva transparencia; JPEG usa fondo blanco. También puedes exportar BMP, TGA, TIFF, un icono ICO de hasta 256 píxeles o un PDF de una página del tamaño del lienzo.\n\nEn Ajustes → Curvas de color puedes modificar RGB, rojo, verde, azul y luminosidad con puntos. Cancelar descarta el borrador; Aplicar confirma todas las curvas en un único cambio.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
+          'Elige una herramienta a la izquierda y dibuja en el lienzo central.\n\nPincel y lápiz pintan; el borrador elimina píxeles de la capa activa. La cubeta rellena zonas conectadas según la tolerancia. Las figuras se trazan arrastrando entre dos puntos. El degradado va del color actual a transparente.\n\nEn Capas puedes añadir, ocultar, duplicar, cambiar opacidad y orden. La capa superior se dibuja encima.\n\nUsa la rueda del ratón para acercar o alejar y la herramienta Desplazar para mover la vista. Los botones inferiores permiten encajar el lienzo. El lápiz digital utiliza la presión disponible.\n\nGuarda como proyecto .vlycore para conservar capas y objetos editables. Abrir o exportar ORA intercambia capas rasterizadas, nombres, orden, opacidad y modos de mezcla; no conserva texto editable ni fuentes de objetos. Los grupos ORA aún no se admiten. Exportar PNG o WebP conserva transparencia; JPEG usa fondo blanco. GIF exporta una imagen fija con paleta de hasta 256 colores y transparencia binaria (alfa menor que 128 se vuelve transparente). PPM exporta RGB sobre blanco. También puedes exportar BMP, TGA, TIFF, un icono ICO de hasta 256 píxeles o un PDF de una página del tamaño del lienzo.\n\nEn Ajustes → Curvas de color puedes modificar RGB, rojo, verde, azul y luminosidad con puntos. Cancelar descarta el borrador; Aplicar confirma todas las curvas en un único cambio.\n\nAtajos: Ctrl/Cmd+S guardar; Ctrl/Cmd+O abrir; Ctrl/Cmd+N nuevo; Ctrl/Cmd+Z deshacer; Ctrl/Cmd+Mayús+Z rehacer.\n\nEsta es una prueba de migración. Texto abre el editor de texto: contenido, letra, color, negrita y cursiva. Insertar imagen crea una capa editable; Transformar objeto permite mover, redimensionar, girar, voltear y recortar la imagen o texto activos. Aplicar confirma un solo cambio; Cancelar conserva el documento. Guardar como .vlycore conserva la fuente para volver a editarla. Pintar o aplicar efectos en esa capa la rasteriza; puedes deshacerlo. Pinceles abre las nueve categorías originales. Las selecciones limitan la pintura y pueden combinarse, moverse, copiarse o pegarse. En Línea/curva puedes insertar y arrastrar puntos, crear esquinas y confirmar con Enter o cancelar con Escape. En Tampón marca primero el origen; Alt+clic permite cambiarlo. Dos dedos desplazan y amplían la vista. Efectos incluye desenfoques gaussiano, movimiento, radial y zoom; distorsiones, estilos de ilustración, fotografía, patrones y filtros de objeto. Los generadores reemplazan píxeles de la capa o selección y admiten hasta cuatro millones de píxeles. Suavizar borde alfa y Contorno de objeto detectan los límites mediante la transparencia. Cada efecto se puede deshacer. Las funciones restantes se documentan en el repositorio. No reemplaza todavía al editor oficial.',
         ),
       ),
       actions: [
@@ -622,7 +637,9 @@ class _WorkspaceState extends State<Workspace> {
                 'ico' ||
                 'pdf' ||
                 'tiff' ||
-                'ora' => save(format: v),
+                'ora' ||
+                'gif' ||
+                'ppm' => save(format: v),
                 _ => save(png: true),
               },
             ),
@@ -662,6 +679,8 @@ class _WorkspaceState extends State<Workspace> {
                 'PDF',
                 'TIFF',
                 'ORA',
+                'GIF',
+                'PPM',
               ])
                 PopupMenuItem(
                   value: item.toLowerCase(),
@@ -735,16 +754,23 @@ class _WorkspaceState extends State<Workspace> {
                 PopupMenuItem(value: entry.key, child: Text(entry.value)),
             ],
           ),
-          PopupMenuButton<int>(
+          PopupMenuButton<String>(
             tooltip: 'Efectos',
             child: const Padding(
               padding: EdgeInsets.all(14),
               child: Text('Efectos'),
             ),
-            onSelected: (kind) => run(() => effect(kind)),
+            onSelected: (value) => run(
+              () => effectFamilies.containsKey(value)
+                  ? advancedEffect(value)
+                  : effect(int.parse(value)),
+            ),
             itemBuilder: (_) => [
               for (var i = 0; i < effectNames.length; i++)
-                PopupMenuItem(value: i, child: Text(effectNames[i])),
+                PopupMenuItem(value: i.toString(), child: Text(effectNames[i])),
+              const PopupMenuDivider(),
+              for (final entry in effectFamilies.entries)
+                PopupMenuItem(value: entry.key, child: Text(entry.value)),
             ],
           ),
           TextButton(onPressed: help, child: const Text('Ayuda')),

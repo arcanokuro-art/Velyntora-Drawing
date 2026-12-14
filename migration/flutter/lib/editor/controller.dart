@@ -406,6 +406,8 @@ class EditorController extends ChangeNotifier {
       'pdf': 6,
       'tiff': 7,
       'ora': 8,
+      'gif': 9,
+      'ppm': 10,
     };
     final kind = kinds[format];
     if (kind == null) {

@@ -45,12 +45,12 @@ fn row(src: &Pixels, w: usize, y: usize, r: usize) -> Vec<[u16; 4]> {
     out
 }
 // MT19937 + unbiased multiply-high integer distribution used by the C++ reference.
-struct Noise {
+pub(crate) struct Noise {
     state: [u32; 624],
     index: usize,
 }
 impl Noise {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut state = [0u32; 624];
         state[0] = 0x564c5943;
         for i in 1..624 {
@@ -60,7 +60,7 @@ impl Noise {
         }
         Self { state, index: 624 }
     }
-    fn next(&mut self) -> u32 {
+    pub(crate) fn next(&mut self) -> u32 {
         if self.index == 624 {
             for i in 0..624 {
                 let y = (self.state[i] & 0x80000000) | (self.state[(i + 1) % 624] & 0x7fffffff);

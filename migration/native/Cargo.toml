@@ -13,10 +13,11 @@ serde_json = "1"
 tiny-skia = "0.11.4"
 crc32fast = "1"
 flate2 = {version="1",default-features=false,features=["rust_backend"]}
-image = {version="0.25.10",default-features=false,features=["png","jpeg","webp","gif","bmp","tga","ico","tiff"]}
+image = {version="0.25.10",default-features=false,features=["png","jpeg","webp","gif","bmp","tga","ico","tiff","pnm"]}
 
 zip = { version = "0.6.6", default-features = false, features = ["deflate"] }
 roxmltree = "0.21"
+resvg = { version = "0.51.0", default-features = false, features = ["text", "system-fonts"] }
 
 [profile.release]
 lto = true
