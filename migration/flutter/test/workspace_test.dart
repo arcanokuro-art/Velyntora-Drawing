@@ -2,11 +2,13 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:velyntora_drawing/editor/controller.dart';
+import 'package:velyntora_drawing/editor/canvas.dart';
 import 'package:velyntora_drawing/editor/workspace.dart';
 import 'package:velyntora_drawing/engine/worker.dart';
 
@@ -80,6 +82,46 @@ void main() {
       });
       await tester.pumpWidget(const SizedBox());
       c.dispose();
+    },
+  );
+  testWidgets(
+    'middle mouse pans the view without painting or adding document edits',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 960);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      late EditorController c;
+      late List<int> before;
+      await tester.runAsync(() async {
+        c = EditorController(await EngineWorker.start());
+        await c.create(320, 240);
+        before = await c.save();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Workspace(controller: c),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(DrawingCanvas)),
+        kind: ui.PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await gesture.moveBy(const Offset(80, 40));
+      await tester.pump();
+      await gesture.up();
+      await tester.runAsync(() async {
+        await c.command('info');
+        expect(await c.save(), before);
+        expect(c.canUndo, isFalse);
+      });
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+      await tester.runAsync(() => c.closed);
     },
   );
   testWidgets(

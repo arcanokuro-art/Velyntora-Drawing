@@ -171,6 +171,8 @@ class _DrawingCanvasState extends State<DrawingCanvas>
     activeKind = e.kind;
     drawingPointer = e.pointer;
     if (c.tool == 'Desplazar' || e.buttons == kMiddleMouseButton) {
+      start = null;
+      draft.clear();
       previous = e.localPosition;
       return;
     }
@@ -306,12 +308,20 @@ class _DrawingCanvasState extends State<DrawingCanvas>
     spray = null;
     final p = doc(e.localPosition);
     final a = start;
+    // View-only drags never start a document transaction, including middle mouse.
+    if (a == null) {
+      drawingPointer = null;
+      previous = null;
+      draft.clear();
+      setState(() {});
+      return;
+    }
     if (c.tool == 'Línea/curva') {
       unawaited(guard(c.curveAction('up', point: p)));
-    } else if (a != null && selectionTools.containsKey(c.tool)) {
+    } else if (selectionTools.containsKey(c.tool)) {
       final points = c.tool == 'Lazo' ? [...draft, p] : [a, p];
       unawaited(guard(c.selectRegion(selectionTools[c.tool]!, points)));
-    } else if (a != null && figureTools.contains(c.tool)) {
+    } else if (figureTools.contains(c.tool)) {
       unawaited(
         guard(
           c.edit('shape', {
