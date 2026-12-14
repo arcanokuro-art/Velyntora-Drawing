@@ -48,7 +48,7 @@ flutter pub get
 flutter build linux --release
 ```
 
-En Windows, usar `windows` y `flutter build windows`. En macOS, usar `macos`; copiar `flutter/native/libvelyntora_engine.dylib` a `APP/Contents/Frameworks` y firmar la aplicación resultante. Linux/Windows incorporan la biblioteca mediante CMake.
+En Windows, usar `windows` y `flutter build windows`. En macOS, usar `macos`; copiar `flutter/native/libvelyntora_engine.dylib` a `APP/Contents/Frameworks` y firmar la aplicación resultante. Linux/Windows incorporan la biblioteca mediante CMake. Linux se compila sobre Ubuntu 22.04 (GLIBC 2.35) para admitir Ubuntu 22.04+ y Debian 12+; el empaquetador rechaza bibliotecas con requisitos GLIBC superiores.
 
 Android: instalar SDK/NDK 28.2.13676358 y `cargo install cargo-ndk --locked`; ejecutar `build_native.py android`, luego `flutter build apk`. El identificador de prueba es `app.velyntora.drawing.migration`, separado de Reynosa, para evitar reemplazarla accidentalmente. El workflow usa la firma estable del repositorio y no expone claves.
 

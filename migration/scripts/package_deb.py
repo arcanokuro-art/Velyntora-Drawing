@@ -2,6 +2,7 @@
 """Package an already-verified Linux x64 Flutter/Rust bundle as a Debian installer."""
 import argparse
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +23,20 @@ if not icon.is_file():
 elf = subprocess.check_output(['readelf', '-h', str(bundle / 'velyntora_drawing')], text=True)
 if 'Advanced Micro Devices X86-64' not in elf:
     parser.error('This Debian package requires the Linux x86-64 bundle')
+# Ubuntu 22.04 is the build baseline. Reject accidental linkage against a
+# newer GitHub runner before a package can reach users with older laptops.
+for binary in bundle.rglob('*'):
+    if not binary.is_file():
+        continue
+    with binary.open('rb') as stream:
+        if stream.read(4) != b'\x7fELF':
+            continue
+    versions = subprocess.check_output(['readelf', '--version-info', str(binary)], text=True)
+    for value in re.findall(r'GLIBC_(\d+(?:\.\d+)+)', versions):
+        version = tuple(map(int, value.split('.')))
+        version = version + (0,) * (3-len(version))
+        if version > (2, 35, 0):
+            parser.error(f'{binary.name} requires GLIBC {value}; rebuild on Ubuntu 22.04')
 output.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
     root = pathlib.Path(directory)
@@ -32,13 +47,13 @@ with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
         (root / path).mkdir(parents=True, exist_ok=True)
     size = sum(p.stat().st_size for p in payload.rglob('*') if p.is_file())
     (root / 'DEBIAN/control').write_text(f'''Package: velyntora-drawing-pruebas
-Version: 0~rustflutter+2
+Version: 0~rustflutter+3
 Section: graphics
 Priority: optional
 Architecture: amd64
 Maintainer: Velyntora <zaskar.group@gmail.com>
 Installed-Size: {(size + 1023) // 1024}
-Depends: libc6 (>= 2.34), libgtk-3-0 (>= 3.24), libglib2.0-0 (>= 2.56), libstdc++6 (>= 9), libgcc-s1, libepoxy0, libegl1, libgl1
+Depends: libc6 (>= 2.35), libgtk-3-0 (>= 3.24), libglib2.0-0 (>= 2.56), libstdc++6 (>= 11), libgcc-s1, libepoxy0, libegl1, libgl1
 Recommends: xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-gnome | xdg-desktop-portal-kde
 Homepage: https://github.com/arcanokuro-art/Velyntora-Drawing
 Description: Velyntora Drawing - prueba de migracion Rust y Flutter
