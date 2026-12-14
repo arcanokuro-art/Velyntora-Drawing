@@ -105,8 +105,9 @@ class EditorController extends ChangeNotifier {
   }
 
   Future<void> openRecent(RecentProject entry) async {
-    if (recents == null)
+    if (recents == null) {
       throw StateError('No hay copias recientes disponibles');
+    }
     await open(await recents!.read(entry), entry.title);
   }
 

@@ -51,14 +51,16 @@ class _DimensionsDialogState extends State<DimensionsDialog> {
     if (next == percent) return;
     final ww = value(w.text), hh = value(h.text);
     setState(() {
-      if (ww != null)
+      if (ww != null) {
         w.text = next
             ? (ww / widget.width * 100).toStringAsFixed(2)
             : (ww * widget.width / 100).round().toString();
-      if (hh != null)
+      }
+      if (hh != null) {
         h.text = next
             ? (hh / widget.height * 100).toStringAsFixed(2)
             : (hh * widget.height / 100).round().toString();
+      }
       percent = next;
     });
   }

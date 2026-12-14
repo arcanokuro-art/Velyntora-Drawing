@@ -11,8 +11,9 @@ Future<bool> printDocument(EditorController c) async {
   return Printing.layoutPdf(
     name: c.title,
     onLayout: (format) async {
-      if (c.handle != handle)
+      if (c.handle != handle) {
         throw StateError('El documento cambió durante la impresión');
+      }
       final margins = [
         format.marginLeft,
         format.marginRight,
