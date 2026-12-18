@@ -1201,7 +1201,7 @@ class _WorkspaceState extends State<Workspace> {
             ],
           );
         }
-        final row = ((bounds.maxHeight - 130) / 13).clamp(30.0, 44.0);
+        final row = ((bounds.maxHeight - 190) / 13).clamp(24.0, 44.0);
         return ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
