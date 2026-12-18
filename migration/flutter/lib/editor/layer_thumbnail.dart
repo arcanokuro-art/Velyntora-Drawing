@@ -28,7 +28,7 @@ class _LayerThumbnailState extends State<LayerThumbnail> {
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(changed);
+    widget.controller.rasterChanges.addListener(changed);
     unawaited(load());
   }
 
@@ -46,8 +46,8 @@ class _LayerThumbnailState extends State<LayerThumbnail> {
   void didUpdateWidget(covariant LayerThumbnail oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(changed);
-      widget.controller.addListener(changed);
+      oldWidget.controller.rasterChanges.removeListener(changed);
+      widget.controller.rasterChanges.addListener(changed);
     }
     if (oldWidget.index != widget.index ||
         oldWidget.controller != widget.controller) {
@@ -99,7 +99,7 @@ class _LayerThumbnailState extends State<LayerThumbnail> {
   @override
   void dispose() {
     generation++;
-    widget.controller.removeListener(changed);
+    widget.controller.rasterChanges.removeListener(changed);
     debounce?.cancel();
     image?.dispose();
     super.dispose();

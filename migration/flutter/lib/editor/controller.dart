@@ -9,6 +9,7 @@ import 'recovery_store.dart';
 import 'recent_store.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../engine/worker.dart';
 
@@ -221,7 +222,8 @@ class EditorController extends ChangeNotifier {
   }
 
   ui.Image? image;
-  Timer? _timer;
+  final rasterChanges = ChangeNotifier();
+  int? _frameCallback;
   bool _rendering = false, _requested = false, _disposed = false;
   Future<Map<String, dynamic>> command(
     String op, [
@@ -276,7 +278,12 @@ class EditorController extends ChangeNotifier {
         }
       }
       error = null;
-      if (!_disposed) notifyListeners();
+      // Pointer samples update pixels, not menus or layer controls. Their
+      // raster is published once per frame; end/begin still publish metadata.
+      if (!_disposed &&
+          !const {'stroke', 'tip_stroke', 'sampled_stroke'}.contains(op)) {
+        notifyListeners();
+      }
       return result;
     } catch (e) {
       error = e.toString();
@@ -587,10 +594,12 @@ class EditorController extends ChangeNotifier {
   }
 
   void scheduleFrame() {
+    if (_disposed) return;
     _requested = true;
-    _timer ??= Timer(const Duration(milliseconds: 24), () {
-      _timer = null;
-      unawaited(refresh());
+    if (_rendering || _frameCallback != null) return;
+    _frameCallback = SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _frameCallback = null;
+      if (!_disposed && _requested) unawaited(refresh());
     });
   }
 
@@ -623,7 +632,7 @@ class EditorController extends ChangeNotifier {
       }
       final old = image;
       image = next;
-      notifyListeners();
+      rasterChanges.notifyListeners();
       old?.dispose();
     } catch (e) {
       error = e.toString();
@@ -653,9 +662,13 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _timer?.cancel();
+    if (_frameCallback != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(_frameCallback!);
+      _frameCallback = null;
+    }
     image?.dispose();
     viewZoom.dispose();
+    rasterChanges.dispose();
     _recoveryTimer?.cancel();
     _closing = _release();
     unawaited(_closing!);

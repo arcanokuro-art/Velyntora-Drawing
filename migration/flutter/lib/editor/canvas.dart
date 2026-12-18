@@ -427,7 +427,9 @@ class DrawingCanvasState extends State<DrawingCanvas>
           child: Stack(
             children: [
               Positioned.fill(
-                child: CustomPaint(painter: _CanvasPainter(c.image, bounds)),
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _CanvasPainter(c, bounds)),
+                ),
               ),
               Positioned.fill(
                 child: IgnorePointer(
@@ -493,8 +495,9 @@ class DrawingCanvasState extends State<DrawingCanvas>
 }
 
 class _CanvasPainter extends CustomPainter {
-  _CanvasPainter(this.image, this.bounds);
-  final ui.Image? image;
+  _CanvasPainter(this.controller, this.bounds)
+      : super(repaint: controller.rasterChanges);
+  final EditorController controller;
   final Rect bounds;
   @override
   void paint(Canvas canvas, Size size) {
@@ -516,10 +519,11 @@ class _CanvasPainter extends CustomPainter {
         }
       }
     }
+    final image = controller.image;
     if (image != null) {
       canvas.drawImageRect(
-        image!,
-        Rect.fromLTWH(0, 0, image!.width.toDouble(), image!.height.toDouble()),
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
         bounds,
         Paint()..filterQuality = FilterQuality.low,
       );
@@ -535,7 +539,7 @@ class _CanvasPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CanvasPainter old) =>
-      old.image != image || old.bounds != bounds;
+      old.controller != controller || old.bounds != bounds;
 }
 
 class EditorOverlay extends CustomPainter {
