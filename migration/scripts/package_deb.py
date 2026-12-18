@@ -18,7 +18,7 @@ args = parser.parse_args()
 if args.build_number is None or args.build_number < 9 or args.build_attempt < 1:
     parser.error('Use --build-number >= 9 (automatic in GitHub Actions) and --build-attempt >= 1')
 # Internal Debian revision only: every CI run can upgrade the preceding build.
-version = f'0~rustflutter+{args.build_number}.{args.build_attempt}'
+debian_version = f'0~rustflutter+{args.build_number}.{args.build_attempt}'
 bundle = args.bundle.resolve()
 output = args.output.resolve()
 icon = args.icon.resolve()
@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
         (root / path).mkdir(parents=True, exist_ok=True)
     size = sum(p.stat().st_size for p in payload.rglob('*') if p.is_file())
     (root / 'DEBIAN/control').write_text(f'''Package: velyntora-drawing-pruebas
-Version: {version}
+Version: {debian_version}
 Section: graphics
 Priority: optional
 Architecture: amd64
