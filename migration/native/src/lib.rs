@@ -134,6 +134,21 @@ fn call(v: Value) -> Result<Value, String> {
     }
     let d = r.docs.get_mut(&h).ok_or("Documento cerrado")?;
     match op {
+        "layer_thumbnail" => {
+            let index = v["index"].as_u64().unwrap_or(d.state.active as u64) as usize;
+            let layer = d.state.layers.get(index).ok_or("Capa inexistente")?;
+            let side = v["side"].as_u64().unwrap_or(48).clamp(8, 64) as usize;
+            let w = side;
+            let h = ((side * d.height) / d.width).clamp(1, side);
+            let w = ((h * d.width) / d.height).clamp(1, side).min(w);
+            let mut pixels = Vec::with_capacity(w * h);
+            for y in 0..h {
+                for x in 0..w {
+                    pixels.push(layer.pixels.get(x * d.width / w, y * d.height / h));
+                }
+            }
+            return Ok(json!({"width":w,"height":h,"pixels":pixels,"revision":d.revision}));
+        }
         "ai_start" => return Ok(json!({"job":ai::start(h,d,&v)?})),
         "ai_status" => return ai::status(h, v["job"].as_u64().ok_or("Falta tarea")?),
         "ai_cancel" => ai::cancel(h),

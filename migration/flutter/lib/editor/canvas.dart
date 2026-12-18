@@ -31,16 +31,29 @@ const figureTools = {
 };
 
 class DrawingCanvas extends StatefulWidget {
-  const DrawingCanvas({super.key, required this.controller});
+  const DrawingCanvas({
+    super.key,
+    required this.controller,
+    this.showZoomControls = true,
+  });
   final EditorController controller;
+  final bool showZoomControls;
   @override
-  State<DrawingCanvas> createState() => _DrawingCanvasState();
+  State<DrawingCanvas> createState() => DrawingCanvasState();
 }
 
-class _DrawingCanvasState extends State<DrawingCanvas>
+class DrawingCanvasState extends State<DrawingCanvas>
     with WidgetsBindingObserver {
   Offset pan = Offset.zero;
   double zoom = 1;
+  double fitScale = 1;
+  void setViewPercent(double percent) => setState(() {
+    zoom = (percent / 100 / fitScale).clamp(.1, 32.0);
+  });
+  void fitView() => setState(() {
+    zoom = 1;
+    pan = Offset.zero;
+  });
   Offset? previous, start;
   Rect bounds = Rect.zero;
   Size viewport = Size.zero;
@@ -375,6 +388,13 @@ class _DrawingCanvasState extends State<DrawingCanvas>
             (constraints.maxHeight - 48) / c.height,
           )
           .clamp(.01, 100.0);
+      fitScale = fit;
+      final percent = fit * zoom * 100;
+      if ((c.viewZoom.value - percent).abs() > .01) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) c.viewZoom.value = percent;
+        });
+      }
       final w = c.width * fit * zoom, h = c.height * fit * zoom;
       bounds = Rect.fromLTWH(
         (constraints.maxWidth - w) / 2 + pan.dx,
@@ -422,47 +442,48 @@ class _DrawingCanvasState extends State<DrawingCanvas>
                   ),
                 ),
               ),
-              Positioned(
-                bottom: 8,
-                right: 8,
-                child: Material(
-                  color: StudioTheme.panel,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Alejar',
-                        onPressed: () => setState(
-                          () => zoomAt(
-                            Offset(viewport.width / 2, viewport.height / 2),
-                            1 / 1.25,
+              if (widget.showZoomControls)
+                Positioned(
+                  bottom: 8,
+                  right: 8,
+                  child: Material(
+                    color: StudioTheme.panel,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Alejar',
+                          onPressed: () => setState(
+                            () => zoomAt(
+                              Offset(viewport.width / 2, viewport.height / 2),
+                              1 / 1.25,
+                            ),
                           ),
+                          icon: const Icon(Icons.remove),
                         ),
-                        icon: const Icon(Icons.remove),
-                      ),
-                      Text('${(fit * zoom * 100).round()} %'),
-                      IconButton(
-                        tooltip: 'Acercar',
-                        onPressed: () => setState(
-                          () => zoomAt(
-                            Offset(viewport.width / 2, viewport.height / 2),
-                            1.25,
+                        Text('${(fit * zoom * 100).round()} %'),
+                        IconButton(
+                          tooltip: 'Acercar',
+                          onPressed: () => setState(
+                            () => zoomAt(
+                              Offset(viewport.width / 2, viewport.height / 2),
+                              1.25,
+                            ),
                           ),
+                          icon: const Icon(Icons.add),
                         ),
-                        icon: const Icon(Icons.add),
-                      ),
-                      IconButton(
-                        tooltip: 'Encajar lienzo',
-                        onPressed: () => setState(() {
-                          zoom = 1;
-                          pan = Offset.zero;
-                        }),
-                        icon: const Icon(Icons.fit_screen),
-                      ),
-                    ],
+                        IconButton(
+                          tooltip: 'Encajar lienzo',
+                          onPressed: () => setState(() {
+                            zoom = 1;
+                            pan = Offset.zero;
+                          }),
+                          icon: const Icon(Icons.fit_screen),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

@@ -587,8 +587,17 @@ impl Document {
         if op == "mode" && mode > 15 {
             return Err("Modo de mezcla inválido".into());
         }
+        if op == "reorder" && value.as_u64().is_none_or(|target| target >= count as u64) {
+            return Err("Destino de capa inválido".into());
+        }
         self.begin();
         match op {
+            "reorder" => {
+                let target = value.as_u64().unwrap() as usize;
+                let layer = self.state.layers.remove(index);
+                self.state.layers.insert(target, layer);
+                self.state.active = target;
+            }
             "add" => {
                 self.state.layers.insert(
                     index + 1,

@@ -18,7 +18,8 @@ class EditorController extends ChangeNotifier {
   int handle = 0, width = 1200, height = 900;
   String title = 'Sin título', tool = 'Pincel';
   Color color = const Color(0xff000000);
-  double size = 8, opacity = 1, tolerance = 0;
+  double size = 8, opacity = 1, flow = 1, tolerance = 0;
+  final viewZoom = ValueNotifier<double>(100);
   int active = 0, brushId = 0;
   String selectionMode = 'replace';
   int? selectionId;
@@ -419,7 +420,8 @@ class EditorController extends ChangeNotifier {
       'value': value,
       'color': color.toARGB32(),
       'size': size,
-      'opacity': opacity,
+      'opacity':
+          opacity * (['Pincel', 'Lápiz', 'Borrador'].contains(tool) ? flow : 1),
     };
     if (action == 'confirm') {
       await edit('curve', args);
@@ -512,7 +514,8 @@ class EditorController extends ChangeNotifier {
       'y1': b.dy,
       'size': tool == 'Lápiz' ? 1 : size,
       'color': color.toARGB32(),
-      'opacity': opacity,
+      'opacity':
+          opacity * (['Pincel', 'Lápiz', 'Borrador'].contains(tool) ? flow : 1),
       'pressure': pressure,
       'eraser': tool == 'Borrador',
       'hard': tool == 'Lápiz',
@@ -652,6 +655,7 @@ class EditorController extends ChangeNotifier {
     _disposed = true;
     _timer?.cancel();
     image?.dispose();
+    viewZoom.dispose();
     _recoveryTimer?.cancel();
     _closing = _release();
     unawaited(_closing!);

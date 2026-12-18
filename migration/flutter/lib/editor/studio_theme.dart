@@ -2,12 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 /// Shared light studio palette. Accent follows the violet Velyntora emblem.
 abstract final class StudioTheme {
-  static const primary = Color(0xff8800ff);
-  static const background = Color(0xfff7f6fa);
+  static const primary = Color(0xff8500ff);
+  static const background = Color(0xfff7f8fb);
   static const panel = Color(0xffffffff);
-  static const canvasSurround = Color(0xffe9e7ee);
-  static const selection = Color(0xfff0e3ff);
-  static const border = Color(0xffdedbe6);
+  static const canvasSurround = Color(0xffeff0f5);
+  static const selection = Color(0xffeee2ff);
+  static const border = Color(0xffdfe1e8);
   static const text = Color(0xff252131);
   static const secondaryText = Color(0xff686174);
 
@@ -29,6 +29,24 @@ abstract final class StudioTheme {
           outline: secondaryText,
           outlineVariant: border,
         ),
+    fontFamily: 'Roboto',
+    textTheme: ThemeData.light().textTheme
+        .apply(fontFamily: 'Roboto', bodyColor: text, displayColor: text)
+        .copyWith(
+          bodyMedium: const TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 15,
+            color: text,
+          ),
+          bodyLarge: const TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 16,
+            color: text,
+          ),
+        ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: text),
+    ),
     dividerColor: border,
     iconTheme: const IconThemeData(color: secondaryText, size: 21),
     filledButtonTheme: FilledButtonThemeData(

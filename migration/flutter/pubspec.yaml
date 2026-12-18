@@ -19,7 +19,13 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto.ttf
   assets:
+    - assets/fonts/OFL.txt
+    - assets/icon.png
     - assets/velyntora_logo.webp
     - assets/start_drawing.webp
     - assets/remove_ai/

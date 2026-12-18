@@ -47,7 +47,7 @@ void main() {
       expect(find.text('Guardar'), findsOneWidget);
       expect(tester.takeException(), isNull);
       final canvasWidth = tester.getSize(find.byType(DrawingCanvas)).width;
-      await tester.tap(find.byTooltip('Mostrar u ocultar capas'));
+      await tester.tap(find.byTooltip('Mostrar u ocultar capas').first);
       await tester.pumpAndSettle();
       if (size.width >= 800) {
         expect(find.text('Capas (1)'), findsNothing);
@@ -55,7 +55,7 @@ void main() {
           tester.getSize(find.byType(DrawingCanvas)).width,
           greaterThan(canvasWidth),
         );
-        await tester.tap(find.byTooltip('Mostrar u ocultar capas'));
+        await tester.tap(find.byTooltip('Mostrar u ocultar capas').first);
         await tester.pumpAndSettle();
       }
       expect(find.text('Capas (1)'), findsOneWidget);
@@ -112,7 +112,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Herramientas'), findsOneWidget);
+      expect(find.text('Dibujar'), findsOneWidget);
+      expect(find.text('Editar'), findsOneWidget);
+      expect(find.text('Organizar'), findsOneWidget);
       expect(find.text('Capas (1)'), findsOneWidget);
       expect(find.text('Pincel'), findsAtLeastNWidgets(1));
       expect(tester.takeException(), isNull);
@@ -122,6 +124,7 @@ void main() {
         await c.stroke(const Offset(300, 300), const Offset(750, 600), 1);
         await c.command('end');
         await c.refresh();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
       });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
