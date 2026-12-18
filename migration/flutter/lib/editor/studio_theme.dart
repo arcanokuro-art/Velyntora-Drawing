@@ -62,6 +62,9 @@ abstract final class StudioTheme {
       ),
     ),
     sliderTheme: const SliderThemeData(
+      trackHeight: 4,
+      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+      overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
       activeTrackColor: primary,
       thumbColor: primary,
       inactiveTrackColor: border,
