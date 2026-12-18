@@ -904,7 +904,18 @@ class _WorkspaceState extends State<Workspace> {
               padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               child: Text('Imagen'),
             ),
-            onSelected: (action) => run(() => dimensions(action)),
+            onSelected: (action) => run(() {
+              if (action.startsWith('adjust:')) {
+                return adjustment(action.substring(7));
+              }
+              if (action.startsWith('effect:')) {
+                final value = action.substring(7);
+                return effectFamilies.containsKey(value)
+                    ? advancedEffect(value)
+                    : effect(int.parse(value));
+              }
+              return dimensions(action);
+            }),
             itemBuilder: (_) => [
               const PopupMenuItem(
                 value: 'resize_image',
@@ -919,6 +930,28 @@ class _WorkspaceState extends State<Workspace> {
                 enabled: c.hasSelection,
                 child: const Text('Recortar a selección (todas las capas)'),
               ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
+                enabled: false,
+                child: Text('Ajustes de imagen'),
+              ),
+              for (final entry in adjustmentNames.entries)
+                PopupMenuItem(
+                  value: 'adjust:${entry.key}',
+                  child: Text(entry.value),
+                ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
+                enabled: false,
+                child: Text('Filtros y efectos'),
+              ),
+              for (var i = 0; i < effectNames.length; i++)
+                PopupMenuItem(value: 'effect:$i', child: Text(effectNames[i])),
+              for (final entry in effectFamilies.entries)
+                PopupMenuItem(
+                  value: 'effect:${entry.key}',
+                  child: Text(entry.value),
+                ),
             ],
           ),
           TextButton(onPressed: help, child: const Text('Ayuda')),
