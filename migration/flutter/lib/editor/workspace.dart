@@ -1176,8 +1176,9 @@ class _WorkspaceState extends State<Workspace> {
                         ),
                     ],
                     onChanged: (value) {
-                      if (value != null)
+                      if (value != null) {
                         run(() => c.layer('mode', c.active, value));
+                      }
                     },
                   ),
                 ),
