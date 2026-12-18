@@ -1,3 +1,5 @@
+import 'studio_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
@@ -83,6 +85,8 @@ class _DrawingHomeState extends State<DrawingHome> {
   Widget get logo => Image.asset(
     'assets/velyntora_logo.webp',
     height: 56,
+    color: StudioTheme.primary,
+    colorBlendMode: BlendMode.srcIn,
     semanticLabel: 'Velyntora',
   );
   void help() {
@@ -234,7 +238,7 @@ class _DrawingHomeState extends State<DrawingHome> {
   );
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xff13161c),
+    backgroundColor: StudioTheme.background,
     body: SafeArea(
       child: LayoutBuilder(
         builder: (context, box) {
@@ -252,7 +256,7 @@ class _DrawingHomeState extends State<DrawingHome> {
                         fit: BoxFit.cover,
                         excludeFromSemantics: true,
                       ),
-                      const ColoredBox(color: Color(0x66000000)),
+                      const ColoredBox(color: Color(0xeeF6F4FA)),
                       Center(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(24),

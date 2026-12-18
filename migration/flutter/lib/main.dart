@@ -1,3 +1,5 @@
+import 'editor/studio_theme.dart';
+
 import 'dart:io';
 import 'dart:async';
 
@@ -120,13 +122,7 @@ class VelyntoraApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Velyntora Drawing',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData.dark(useMaterial3: true).copyWith(
-      scaffoldBackgroundColor: const Color(0xff2b2b2b),
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff9ce8d5),
-        brightness: Brightness.dark,
-      ),
-    ),
+    theme: StudioTheme.light,
     home: const _Bootstrap(),
   );
 }

@@ -1,3 +1,5 @@
+import 'studio_theme.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -424,7 +426,7 @@ class _DrawingCanvasState extends State<DrawingCanvas>
                 bottom: 8,
                 right: 8,
                 child: Material(
-                  color: const Color(0xcc202020),
+                  color: StudioTheme.panel,
                   borderRadius: BorderRadius.circular(8),
                   child: Row(
                     children: [
@@ -475,7 +477,7 @@ class _CanvasPainter extends CustomPainter {
   final Rect bounds;
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawColor(const Color(0xff2b2b2b), BlendMode.src);
+    canvas.drawColor(StudioTheme.canvasSurround, BlendMode.src);
     canvas.save();
     canvas.clipRect(bounds);
     canvas.drawRect(bounds, Paint()..color = const Color(0xffeeeeee));
@@ -611,7 +613,7 @@ class EditorOverlay extends CustomPainter {
           final selected =
               index == c.curveGroup!['active'] && i == c.curvePoint;
           final paint = Paint()
-            ..color = selected ? const Color(0xff9ce8d5) : Colors.white;
+            ..color = selected ? StudioTheme.primary : Colors.white;
           if ((nodes[i]['tension'] as num) == 0) {
             canvas.drawRect(
               Rect.fromCenter(center: p, width: 9, height: 9),
@@ -661,7 +663,7 @@ class EditorOverlay extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = const Color(0xff9ce8d5)
+          ..color = StudioTheme.primary
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5,
       );

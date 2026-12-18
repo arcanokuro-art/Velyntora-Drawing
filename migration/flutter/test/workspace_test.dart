@@ -10,9 +10,64 @@ import 'package:material_ui/material_ui.dart';
 import 'package:velyntora_drawing/editor/controller.dart';
 import 'package:velyntora_drawing/editor/canvas.dart';
 import 'package:velyntora_drawing/editor/workspace.dart';
+import 'package:velyntora_drawing/editor/studio_theme.dart';
 import 'package:velyntora_drawing/engine/worker.dart';
 
 void main() {
+  test('all existing tools remain available once in the studio groups', () {
+    final grouped = toolGroups.expand((group) => group.$2).toList();
+    expect(grouped.toSet().length, tools.length);
+    expect(grouped.length, tools.length);
+    expect(grouped.toSet(), tools.map((tool) => tool.$1).toSet());
+  });
+  for (final size in [
+    const Size(1024, 600),
+    const Size(800, 480),
+    const Size(600, 960),
+  ]) {
+    testWidgets('studio keeps save and layers accessible at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      late EditorController c;
+      await tester.runAsync(() async {
+        c = EditorController(await EngineWorker.start());
+        await c.create(64, 48);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StudioTheme.light,
+          home: Workspace(controller: c),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Guardar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final canvasWidth = tester.getSize(find.byType(DrawingCanvas)).width;
+      await tester.tap(find.byTooltip('Mostrar u ocultar capas'));
+      await tester.pumpAndSettle();
+      if (size.width >= 800) {
+        expect(find.text('Capas (1)'), findsNothing);
+        expect(
+          tester.getSize(find.byType(DrawingCanvas)).width,
+          greaterThan(canvasWidth),
+        );
+        await tester.tap(find.byTooltip('Mostrar u ocultar capas'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Capas (1)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() async {
+        c.dispose();
+        await c.closed;
+      });
+    });
+  }
+
   setUpAll(() async {
     final root = Platform.environment['FLUTTER_ROOT'];
     if (root == null) return;
@@ -47,8 +102,8 @@ void main() {
       });
       await tester.pumpWidget(
         MaterialApp(
-          theme: ThemeData.dark().copyWith(
-            textTheme: ThemeData.dark().textTheme.apply(fontFamily: "Roboto"),
+          theme: StudioTheme.light.copyWith(
+            textTheme: StudioTheme.light.textTheme.apply(fontFamily: 'Roboto'),
           ),
           home: RepaintBoundary(
             key: key,
@@ -58,7 +113,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Herramientas'), findsOneWidget);
-      expect(find.text('Capas'), findsAtLeastNWidgets(1));
+      expect(find.text('Capas (1)'), findsOneWidget);
       expect(find.text('Pincel'), findsAtLeastNWidgets(1));
       expect(tester.takeException(), isNull);
       // Exercise native rendering through a pen gesture on the actual canvas.
@@ -140,8 +195,8 @@ void main() {
       });
       await tester.pumpWidget(
         MaterialApp(
-          theme: ThemeData.dark().copyWith(
-            textTheme: ThemeData.dark().textTheme.apply(fontFamily: "Roboto"),
+          theme: StudioTheme.light.copyWith(
+            textTheme: StudioTheme.light.textTheme.apply(fontFamily: 'Roboto'),
           ),
           home: Workspace(controller: c),
         ),

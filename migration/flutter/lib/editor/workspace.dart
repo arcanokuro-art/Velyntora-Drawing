@@ -14,6 +14,7 @@ import 'color_curves_dialog.dart';
 import 'controller.dart';
 import 'object_model.dart';
 import 'object_dialog.dart';
+import 'studio_theme.dart';
 
 const tools = <(String, IconData)>[
   ('Eliminar con IA', Icons.auto_fix_high),
@@ -59,6 +60,7 @@ class Workspace extends StatefulWidget {
 class _WorkspaceState extends State<Workspace> {
   EditorController get c => widget.controller;
   bool busy = false;
+  bool layersVisible = true;
   Future<void> run(Future<void> Function() action) async {
     if (busy) return;
     setState(() => busy = true);
@@ -608,7 +610,7 @@ class _WorkspaceState extends State<Workspace> {
                 if (busy) const LinearProgressIndicator(minHeight: 2),
                 if (c.error != null)
                   Container(
-                    color: const Color(0xff663333),
+                    color: Theme.of(context).colorScheme.errorContainer,
                     padding: const EdgeInsets.all(8),
                     child: Text(c.error!),
                   ),
@@ -620,14 +622,21 @@ class _WorkspaceState extends State<Workspace> {
                       final wide = box.maxWidth >= 800;
                       return Row(
                         children: [
-                          SizedBox(width: wide ? 184 : 66, child: _tools(wide)),
+                          SizedBox(width: wide ? 190 : 64, child: _tools(wide)),
+                          const VerticalDivider(width: 1),
                           Expanded(
                             child: AbsorbPointer(
                               absorbing: busy,
                               child: DrawingCanvas(controller: c),
                             ),
                           ),
-                          if (wide) SizedBox(width: 224, child: _layers()),
+                          if (wide && layersVisible) ...[
+                            const VerticalDivider(width: 1),
+                            SizedBox(
+                              width: box.maxWidth >= 1200 ? 260 : 224,
+                              child: _layers(),
+                            ),
+                          ],
                         ],
                       );
                     },
@@ -643,9 +652,72 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
   Widget _menuBar() => Container(
+    decoration: const BoxDecoration(
+      color: StudioTheme.panel,
+      border: Border(bottom: BorderSide(color: StudioTheme.border)),
+    ),
+    child: Row(
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Tooltip(
+            message: 'Velyntora Drawing',
+            child: Icon(Icons.draw_outlined, color: StudioTheme.primary),
+          ),
+        ),
+        Expanded(child: _menus()),
+        IconButton(
+          tooltip: 'Deshacer',
+          onPressed: c.canUndo && !busy
+              ? () => run(() => c.edit('undo'))
+              : null,
+          icon: const Icon(Icons.undo),
+        ),
+        IconButton(
+          tooltip: 'Rehacer',
+          onPressed: c.canRedo && !busy
+              ? () => run(() => c.edit('redo'))
+              : null,
+          icon: const Icon(Icons.redo),
+        ),
+        IconButton(
+          tooltip: 'Mostrar u ocultar capas',
+          onPressed: () {
+            if (MediaQuery.sizeOf(context).width >= 800) {
+              setState(() => layersVisible = !layersVisible);
+            } else {
+              showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => SafeArea(
+                  child: SizedBox(
+                    height: MediaQuery.sizeOf(context).height * .8,
+                    child: ListenableBuilder(
+                      listenable: c,
+                      builder: (_, _) => _layers(),
+                    ),
+                  ),
+                ),
+              );
+            }
+          },
+          icon: const Icon(Icons.layers_outlined),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 8, right: 12),
+          child: FilledButton.icon(
+            onPressed: busy ? null : () => run(save),
+            icon: const Icon(Icons.save_outlined, size: 19),
+            label: const Text('Guardar'),
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget _menus() => Container(
     width: double.infinity,
     alignment: Alignment.centerLeft,
-    color: const Color(0xff202020),
+    color: StudioTheme.panel,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -757,27 +829,6 @@ class _WorkspaceState extends State<Workspace> {
               ),
             ],
           ),
-          IconButton(
-            tooltip: 'Deshacer',
-            onPressed: c.canUndo && !busy
-                ? () => run(() => c.edit('undo'))
-                : null,
-            icon: const Icon(Icons.undo),
-          ),
-          IconButton(
-            tooltip: 'Rehacer',
-            onPressed: c.canRedo && !busy
-                ? () => run(() => c.edit('redo'))
-                : null,
-            icon: const Icon(Icons.redo),
-          ),
-          TextButton(
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              builder: (_) => SizedBox(height: 420, child: _layers()),
-            ),
-            child: const Text('Capas'),
-          ),
           PopupMenuButton<String>(
             tooltip: 'Ajustes',
             child: const Padding(
@@ -833,16 +884,6 @@ class _WorkspaceState extends State<Workspace> {
             ],
           ),
           TextButton(onPressed: help, child: const Text('Ayuda')),
-          const SizedBox(width: 16),
-          Text(
-            '${c.title}${c.dirty ? ' • Sin guardar' : ''} — Velyntora Drawing',
-          ),
-          const SizedBox(width: 20),
-          IconButton(
-            tooltip: 'Guardar proyecto',
-            onPressed: busy ? null : () => run(save),
-            icon: const Icon(Icons.save_alt),
-          ),
         ],
       ),
     ),
@@ -850,7 +891,7 @@ class _WorkspaceState extends State<Workspace> {
   Widget _options() => Container(
     width: double.infinity,
     alignment: Alignment.centerLeft,
-    color: const Color(0xff303030),
+    color: StudioTheme.background,
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -973,62 +1014,113 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
   Widget _tools(bool wide) => Material(
-    color: const Color(0xff252525),
+    color: StudioTheme.panel,
     child: ListView(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
       children: [
-        const Padding(
-          padding: EdgeInsets.all(10),
-          child: Text('Herramientas', maxLines: 1, overflow: TextOverflow.clip),
-        ),
-        for (final t in tools)
-          Tooltip(
-            message: t.$1,
-            child: ListTile(
-              dense: true,
-              selected: c.tool == t.$1,
-              selectedTileColor: const Color(0xff46554e),
-              leading: Icon(t.$2, size: 21),
-              title: wide
-                  ? Text(
-                      t.$1,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
-                    )
-                  : null,
-              onTap: () {
-                if (t.$1 == 'Eliminar con IA') {
-                  run(() async {
-                    await c.finishCurve();
-                    if (!mounted) return;
-                    await showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => AiDialog(controller: c),
-                    );
-                  });
-                } else if (t.$1 == 'Texto') {
-                  run(insertText);
-                } else if (t.$1 == 'Transformar objeto') {
-                  run(editObject);
-                } else {
-                  c.settings(selected: t.$1);
-                }
-              },
+        if (wide)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Text(
+              'Herramientas',
+              style: TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
+        for (final group in toolGroups) ...[
+          if (wide)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 16, 10, 8),
+              child: Text(
+                group.$1,
+                style: const TextStyle(
+                  color: StudioTheme.secondaryText,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          else if (group != toolGroups.first)
+            const Divider(),
+          for (final name in group.$2.where(
+            (name) => !wide || !shapeTools.contains(name),
+          ))
+            _toolTile(tools.firstWhere((tool) => tool.$1 == name), wide),
+          if (wide && group.$1 == 'Dibujar')
+            ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+              title: const Text('Formas', style: TextStyle(fontSize: 13)),
+              leading: const Icon(Icons.category_outlined, size: 21),
+              children: [
+                for (final name in group.$2.where(shapeTools.contains))
+                  _toolTile(tools.firstWhere((tool) => tool.$1 == name), wide),
+              ],
+            ),
+        ],
       ],
     ),
   );
+
+  Widget _toolTile((String, IconData) tool, bool wide) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Tooltip(
+      message: tool.$1,
+      child: Material(
+        color: c.tool == tool.$1 ? StudioTheme.selection : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: ListTile(
+          minTileHeight: 44,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          horizontalTitleGap: 10,
+          selected: c.tool == tool.$1,
+          selectedColor: StudioTheme.primary,
+          leading: Icon(tool.$2, size: 21),
+          title: wide
+              ? Text(
+                  tool.$1,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13),
+                )
+              : null,
+          onTap: busy
+              ? null
+              : () {
+                  if (tool.$1 == 'Eliminar con IA') {
+                    run(() async {
+                      await c.finishCurve();
+                      if (!mounted) return;
+                      await showDialog<void>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => AiDialog(controller: c),
+                      );
+                    });
+                  } else if (tool.$1 == 'Texto') {
+                    run(insertText);
+                  } else if (tool.$1 == 'Transformar objeto') {
+                    run(editObject);
+                  } else {
+                    c.settings(selected: tool.$1);
+                  }
+                },
+        ),
+      ),
+    ),
+  );
   Widget _layers() => Material(
-    color: const Color(0xff252525),
+    color: StudioTheme.panel,
     child: Column(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              const Expanded(child: Text('Capas')),
+              Expanded(
+                child: Text(
+                  'Capas (${c.layers.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
               IconButton(
                 tooltip: 'Añadir capa',
                 onPressed: () => run(() => c.layer('add', c.active)),
@@ -1044,7 +1136,7 @@ class _WorkspaceState extends State<Workspace> {
                 ListTile(
                   dense: true,
                   selected: i == c.active,
-                  selectedTileColor: const Color(0xff46554e),
+                  selectedTileColor: StudioTheme.selection,
                   leading: IconButton(
                     tooltip: 'Visibilidad',
                     icon: Icon(
@@ -1067,92 +1159,97 @@ class _WorkspaceState extends State<Workspace> {
                     () => c.command('layer', {'action': 'select', 'index': i}),
                   ),
                 ),
+              if (c.layers.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: DropdownButton<int>(
+                    isExpanded: true,
+                    value: c.layers[c.active]['mode'] as int,
+                    items: [
+                      for (var i = 0; i < blendNames.length; i++)
+                        DropdownMenuItem(
+                          value: i,
+                          child: Text(
+                            blendNames[i],
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null)
+                        run(() => c.layer('mode', c.active, value));
+                    },
+                  ),
+                ),
+                const Text('Opacidad de capa'),
+                Slider(
+                  value: (c.layers[c.active]['opacity'] as num).toDouble(),
+                  onChanged: (v) => run(() => c.layer('opacity', c.active, v)),
+                ),
+                Wrap(
+                  children: [
+                    if (c.retainedObject != null)
+                      IconButton(
+                        tooltip: 'Editar texto o imagen',
+                        onPressed: () => run(editObject),
+                        icon: const Icon(Icons.transform),
+                      ),
+                    if (c.retainedObject != null)
+                      IconButton(
+                        tooltip: 'Rasterizar objeto',
+                        onPressed: () => run(() => c.edit('rasterize_object')),
+                        icon: const Icon(Icons.image),
+                      ),
+                    IconButton(
+                      tooltip: 'Renombrar capa',
+                      onPressed: () => run(renameLayer),
+                      icon: const Icon(Icons.edit_note),
+                    ),
+                    IconButton(
+                      tooltip: 'Combinar con la capa inferior',
+                      onPressed: c.active > 0
+                          ? () => run(() => c.layer('merge_down', c.active))
+                          : null,
+                      icon: const Icon(Icons.merge),
+                    ),
+                    IconButton(
+                      tooltip: 'Duplicar',
+                      onPressed: () =>
+                          run(() => c.layer('duplicate', c.active)),
+                      icon: const Icon(Icons.copy),
+                    ),
+                    IconButton(
+                      tooltip: 'Subir',
+                      onPressed: c.active + 1 < c.layers.length
+                          ? () => run(() => c.layer('up', c.active))
+                          : null,
+                      icon: const Icon(Icons.arrow_upward),
+                    ),
+                    IconButton(
+                      tooltip: 'Bajar',
+                      onPressed: c.active > 0
+                          ? () => run(() => c.layer('down', c.active))
+                          : null,
+                      icon: const Icon(Icons.arrow_downward),
+                    ),
+                    IconButton(
+                      tooltip: 'Eliminar capa',
+                      onPressed: c.layers.length > 1
+                          ? () => run(() => c.layer('remove', c.active))
+                          : null,
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
-        if (c.layers.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: DropdownButton<int>(
-              isExpanded: true,
-              value: c.layers[c.active]['mode'] as int,
-              items: [
-                for (var i = 0; i < blendNames.length; i++)
-                  DropdownMenuItem(
-                    value: i,
-                    child: Text(blendNames[i], overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value != null) run(() => c.layer('mode', c.active, value));
-              },
-            ),
-          ),
-          const Text('Opacidad de capa'),
-          Slider(
-            value: (c.layers[c.active]['opacity'] as num).toDouble(),
-            onChanged: (v) => run(() => c.layer('opacity', c.active, v)),
-          ),
-          Wrap(
-            children: [
-              if (c.retainedObject != null)
-                IconButton(
-                  tooltip: 'Editar texto o imagen',
-                  onPressed: () => run(editObject),
-                  icon: const Icon(Icons.transform),
-                ),
-              if (c.retainedObject != null)
-                IconButton(
-                  tooltip: 'Rasterizar objeto',
-                  onPressed: () => run(() => c.edit('rasterize_object')),
-                  icon: const Icon(Icons.image),
-                ),
-              IconButton(
-                tooltip: 'Renombrar capa',
-                onPressed: () => run(renameLayer),
-                icon: const Icon(Icons.edit_note),
-              ),
-              IconButton(
-                tooltip: 'Combinar con la capa inferior',
-                onPressed: c.active > 0
-                    ? () => run(() => c.layer('merge_down', c.active))
-                    : null,
-                icon: const Icon(Icons.merge),
-              ),
-              IconButton(
-                tooltip: 'Duplicar',
-                onPressed: () => run(() => c.layer('duplicate', c.active)),
-                icon: const Icon(Icons.copy),
-              ),
-              IconButton(
-                tooltip: 'Subir',
-                onPressed: c.active + 1 < c.layers.length
-                    ? () => run(() => c.layer('up', c.active))
-                    : null,
-                icon: const Icon(Icons.arrow_upward),
-              ),
-              IconButton(
-                tooltip: 'Bajar',
-                onPressed: c.active > 0
-                    ? () => run(() => c.layer('down', c.active))
-                    : null,
-                icon: const Icon(Icons.arrow_downward),
-              ),
-              IconButton(
-                tooltip: 'Eliminar capa',
-                onPressed: c.layers.length > 1
-                    ? () => run(() => c.layer('remove', c.active))
-                    : null,
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ],
-          ),
-        ],
       ],
     ),
   );
   Widget _palette() => Container(
-    color: const Color(0xff202020),
+    color: StudioTheme.panel,
     height: 44,
     child: ListView(
       scrollDirection: Axis.horizontal,
@@ -1171,8 +1268,11 @@ class _WorkspaceState extends State<Workspace> {
                 width: 28,
                 decoration: BoxDecoration(
                   color: color,
+                  borderRadius: BorderRadius.circular(5),
                   border: Border.all(
-                    color: c.color == color ? Colors.white : Colors.grey,
+                    color: c.color == color
+                        ? StudioTheme.primary
+                        : StudioTheme.border,
                     width: c.color == color ? 2 : 1,
                   ),
                 ),
@@ -1183,13 +1283,18 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
   Widget _status() => Container(
-    color: const Color(0xff202020),
+    color: StudioTheme.panel,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
     child: Row(
       children: [
         Text('${c.width} × ${c.height} px'),
         const SizedBox(width: 18),
-        Text('${c.layers.length} capas'),
+        Expanded(
+          child: Text(
+            '${c.title}${c.dirty ? ' • Sin guardar' : ''}',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         if (c.historyError != null)
           Padding(
             padding: const EdgeInsets.only(left: 12),
@@ -1206,7 +1311,7 @@ class _WorkspaceState extends State<Workspace> {
               child: Icon(Icons.warning_amber, size: 16),
             ),
           ),
-        const Spacer(),
+        const SizedBox(width: 12),
         const Flexible(
           child: Text(
             'Velyntora Drawing · Prueba de migración',
@@ -1277,3 +1382,65 @@ const effectNames = [
   'Ruido',
   'Viñeta',
 ];
+
+/// Every tool belongs to exactly one discoverable group; engine identifiers stay unchanged.
+const toolGroups = <(String, List<String>)>[
+  (
+    'Dibujar',
+    [
+      'Pincel',
+      'Lápiz',
+      'Borrador',
+      'Cubeta',
+      'Degradado',
+      'Cuentagotas',
+      'Línea/curva',
+      'Rectángulo',
+      'Elipse',
+      'Triángulo',
+      'Rectángulo redondeado',
+      'Forma libre',
+      'Rectángulo relleno',
+      'Elipse rellena',
+      'Triángulo relleno',
+      'Rectángulo redondeado relleno',
+      'Forma libre rellena',
+    ],
+  ),
+  (
+    'Editar',
+    [
+      'Selección rectangular',
+      'Selección elíptica',
+      'Lazo',
+      'Varita',
+      'Tampón',
+      'Recoloración',
+      'Eliminar con IA',
+    ],
+  ),
+  (
+    'Organizar',
+    [
+      'Texto',
+      'Transformar objeto',
+      'Mover selección',
+      'Mover píxeles',
+      'Zoom',
+      'Desplazar',
+    ],
+  ),
+];
+
+const shapeTools = <String>{
+  'Rectángulo',
+  'Elipse',
+  'Triángulo',
+  'Rectángulo redondeado',
+  'Forma libre',
+  'Rectángulo relleno',
+  'Elipse rellena',
+  'Triángulo relleno',
+  'Rectángulo redondeado relleno',
+  'Forma libre rellena',
+};
