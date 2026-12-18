@@ -649,7 +649,6 @@ class _WorkspaceState extends State<Workspace> {
                     },
                   ),
                 ),
-                _status(),
               ],
             ),
           ),
@@ -681,6 +680,20 @@ class _WorkspaceState extends State<Workspace> {
           ),
         ),
         Expanded(child: _menus()),
+        if (c.dirty)
+          Tooltip(
+            message: 'Cambios sin guardar: ${c.title}',
+            child: const Icon(
+              Icons.circle,
+              size: 6,
+              color: StudioTheme.primary,
+            ),
+          ),
+        if (c.historyError != null || c.recoveryError != null)
+          Tooltip(
+            message: c.historyError ?? c.recoveryError!,
+            child: const Icon(Icons.warning_amber, size: 18),
+          ),
         IconButton(
           tooltip: 'Deshacer',
           onPressed: c.canUndo && !busy
@@ -1244,8 +1257,9 @@ class _WorkspaceState extends State<Workspace> {
                         size: 18,
                       ),
                       onPressed: () => setState(() {
-                        if (!collapsedGroups.remove(group))
+                        if (!collapsedGroups.remove(group)) {
                           collapsedGroups.add(group);
+                        }
                       }),
                     ),
                   ],
@@ -1452,7 +1466,7 @@ class _WorkspaceState extends State<Workspace> {
                         '${((c.layers[c.active]['opacity'] as num) * 100).round()}',
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      prefixText: 'Op. ',
+                      labelText: 'Opacidad',
                       suffixText: '%',
                       isDense: true,
                       border: OutlineInputBorder(),
@@ -1479,10 +1493,7 @@ class _WorkspaceState extends State<Workspace> {
         Expanded(
           child: ReorderableListView.builder(
             buildDefaultDragHandles: false,
-            onReorder: (old, next) {
-              if (next > old) {
-                next--;
-              }
+            onReorderItem: (old, next) {
               run(
                 () => c.layer(
                   'reorder',
@@ -1635,45 +1646,6 @@ class _WorkspaceState extends State<Workspace> {
               ],
             ),
           ],
-        ),
-      ],
-    ),
-  );
-  Widget _status() => Container(
-    color: StudioTheme.panel,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-    child: Row(
-      children: [
-        Text('${c.width} × ${c.height} px'),
-        const SizedBox(width: 18),
-        Expanded(
-          child: Text(
-            '${c.title}${c.dirty ? ' • Sin guardar' : ''}',
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (c.historyError != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Tooltip(
-              message: c.historyError!,
-              child: const Icon(Icons.warning_amber, size: 16),
-            ),
-          ),
-        if (c.recoveryError != null)
-          const Padding(
-            padding: EdgeInsets.only(left: 12),
-            child: Tooltip(
-              message: 'No se pudo actualizar la copia de recuperación. Guarda el proyecto manualmente.',
-              child: Icon(Icons.warning_amber, size: 16),
-            ),
-          ),
-        const SizedBox(width: 12),
-        const Flexible(
-          child: Text(
-            'Velyntora Drawing · Prueba de migración',
-            overflow: TextOverflow.ellipsis,
-          ),
         ),
       ],
     ),
