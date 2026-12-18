@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velyntora_drawing/editor/controller.dart';
 import 'package:velyntora_drawing/engine/worker.dart';
@@ -11,11 +9,9 @@ void main() {
       c = EditorController(await EngineWorker.start());
       await c.create(64, 48);
     });
-    final published = Completer<void>();
     var frames = 0, controls = 0;
     c.rasterChanges.addListener(() {
       frames++;
-      if (!published.isCompleted) published.complete();
     });
     c.addListener(() => controls++);
     try {
@@ -23,8 +19,16 @@ void main() {
         c.scheduleFrame();
       }
       expect(frames, 0);
+      // FFI replies arrive on the real isolate event loop, while this test's
+      // frame callback and its continuations use Flutter's simulated clock.
+      for (var i = 0; i < 100 && frames == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
       await tester.pump();
-      await tester.runAsync(() => published.future.timeout(const Duration(seconds: 10)));
+      expect(c.error, isNull);
       expect(frames, 1);
       expect(controls, 0);
       c.scheduleFrame();
