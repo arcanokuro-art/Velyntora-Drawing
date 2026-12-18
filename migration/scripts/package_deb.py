@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Package an already-verified Linux x64 Flutter/Rust bundle as a Debian installer."""
 import argparse
+import os
 import pathlib
 import re
 import shutil
@@ -11,7 +12,13 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--bundle', type=pathlib.Path, required=True)
 parser.add_argument('--output', type=pathlib.Path, required=True)
 parser.add_argument('--icon', type=pathlib.Path, required=True)
+parser.add_argument('--build-number', type=int, default=os.environ.get('GITHUB_RUN_NUMBER'))
+parser.add_argument('--build-attempt', type=int, default=os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
 args = parser.parse_args()
+if args.build_number is None or args.build_number < 9 or args.build_attempt < 1:
+    parser.error('Use --build-number >= 9 (automatic in GitHub Actions) and --build-attempt >= 1')
+# Internal Debian revision only: every CI run can upgrade the preceding build.
+version = f'0~rustflutter+{args.build_number}.{args.build_attempt}'
 bundle = args.bundle.resolve()
 output = args.output.resolve()
 icon = args.icon.resolve()
@@ -47,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='velyntora-deb-') as directory:
         (root / path).mkdir(parents=True, exist_ok=True)
     size = sum(p.stat().st_size for p in payload.rglob('*') if p.is_file())
     (root / 'DEBIAN/control').write_text(f'''Package: velyntora-drawing-pruebas
-Version: 0~rustflutter+8
+Version: {version}
 Section: graphics
 Priority: optional
 Architecture: amd64
