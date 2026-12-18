@@ -1,9 +1,43 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:velyntora_drawing/editor/controller.dart';
 import 'package:velyntora_drawing/engine/worker.dart';
 
 void main() {
+  testWidgets('frame requests coalesce and publish without a controls rebuild', (tester) async {
+    late EditorController c;
+    await tester.runAsync(() async {
+      c = EditorController(await EngineWorker.start());
+      await c.create(64, 48);
+    });
+    final published = Completer<void>();
+    var frames = 0, controls = 0;
+    c.rasterChanges.addListener(() {
+      frames++;
+      if (!published.isCompleted) published.complete();
+    });
+    c.addListener(() => controls++);
+    try {
+      for (var i = 0; i < 100; i++) {
+        c.scheduleFrame();
+      }
+      expect(frames, 0);
+      await tester.pump();
+      await tester.runAsync(() => published.future.timeout(const Duration(seconds: 10)));
+      expect(frames, 1);
+      expect(controls, 0);
+      c.scheduleFrame();
+    } finally {
+      await tester.runAsync(() async {
+        c.dispose();
+        await c.closed;
+      });
+    }
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pointer samples preserve pixels and undo without rebuilding menus', (tester) async {
     await tester.runAsync(() async {
       final c = EditorController(await EngineWorker.start());
