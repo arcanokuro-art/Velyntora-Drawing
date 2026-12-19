@@ -116,6 +116,29 @@ void main() {
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox());await tester.runAsync(() async {c.dispose();await c.closed;});
   });
+  testWidgets('outline shapes ignore a previous 300 pixel brush while filled shapes paint their interior', (tester) async {
+    tester.view.physicalSize=const Size(1200,900);tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    late EditorController c;
+    await tester.runAsync(() async {c=EditorController(await EngineWorker.start());await c.create(100,100);});
+    c.settings(selected:'Rectángulo',width:300);
+    await tester.pumpWidget(MaterialApp(theme:StudioTheme.light,home:Workspace(controller:c)));await tester.pumpAndSettle();
+    final state=tester.state<DrawingCanvasState>(find.byType(DrawingCanvas));
+    final origin=tester.getTopLeft(find.byType(DrawingCanvas));
+    Offset point(double x,double y)=>origin+Offset(state.bounds.left+x/100*state.bounds.width,state.bounds.top+y/100*state.bounds.height);
+    final gesture=await tester.startGesture(point(20,20));await gesture.moveTo(point(80,80));await gesture.up();
+    await tester.runAsync(() async {
+      await c.command('info');
+      expect((await c.command('pick',{'x':50,'y':50}))['color'],0xffffffff);
+      expect((await c.command('pick',{'x':20,'y':50}))['color'],0xff000000);
+    });
+    c.settings(selected:'Rectángulo relleno',ink:const Color(0xff8844cc));await tester.pump();
+    final filled=await tester.startGesture(point(20,20));await filled.moveTo(point(80,80));await filled.up();
+    await tester.runAsync(() async {await c.command('info');expect((await c.command('pick',{'x':50,'y':50}))['color'],0xff8844cc);});
+    await tester.pumpWidget(const SizedBox());await tester.runAsync(() async {c.dispose();await c.closed;});
+    expect(tester.takeException(),isNull);
+  });
+
   for (final size in [
     const Size(1024, 600),
     const Size(800, 480),
@@ -210,7 +233,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Dibujar'), findsOneWidget);
       expect(find.text('Editar'), findsOneWidget);
+      final toolScroll = find.descendant(of:find.byKey(const Key('tool-list')),matching:find.byType(Scrollable));
+      await tester.scrollUntilVisible(find.byKey(const Key('section-Organizar')),200,scrollable:toolScroll);
       expect(find.text('Organizar'), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const Key('section-Dibujar')),-200,scrollable:toolScroll);
       expect(find.text('Capas (1)'), findsOneWidget);
       expect(find.text('Pincel'), findsAtLeastNWidgets(1));
       expect(tester.takeException(), isNull);

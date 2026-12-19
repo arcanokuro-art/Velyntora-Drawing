@@ -1303,6 +1303,7 @@ class _WorkspaceState extends State<Workspace> {
         }
         const row = 38.0;
         return ListView(
+          key: const Key('tool-list'),
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
             for (final group in ['Dibujar', 'Editar', 'Organizar']) ...[
