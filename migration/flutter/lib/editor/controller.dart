@@ -221,6 +221,65 @@ class EditorController extends ChangeNotifier {
     throw StateError('No se pudo recuperar ninguna copia. $lastError');
   }
 
+  double shapeWidth = 3;
+  Rect? cropRect;
+  String _cropPreviousTool = 'Pincel';
+  Timer? _errorTimer;
+
+  static String readableError(Object value) {
+    var text = value.toString();
+    while (text.startsWith('Bad state: ')) {
+      text = text.substring('Bad state: '.length);
+    }
+    return text;
+  }
+
+  void showError(Object value) {
+    if (_disposed) return;
+    _errorTimer?.cancel();
+    error = readableError(value);
+    notifyListeners();
+    _errorTimer = Timer(const Duration(seconds: 6), clearError);
+  }
+
+  void clearError() {
+    _errorTimer?.cancel();
+    error = null;
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> startCrop() async {
+    await finishCurve();
+    if (tool != 'Recortar') _cropPreviousTool = tool;
+    cropRect = null;
+    tool = 'Recortar';
+    clearError();
+  }
+
+  void updateCrop(Rect? value) {
+    cropRect = value?.intersect(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
+    notifyListeners();
+  }
+
+  void cancelCrop() {
+    cropRect = null;
+    tool = _cropPreviousTool;
+    clearError();
+  }
+
+  Future<void> applyCrop() async {
+    final rect = cropRect;
+    if (rect == null || rect.width < 1 || rect.height < 1) {
+      showError('Arrastra sobre el lienzo para marcar el área que quieres recortar.');
+      return;
+    }
+    await edit('crop_rect', {
+      'left': rect.left.floor(), 'top': rect.top.floor(),
+      'right': rect.right.ceil(), 'bottom': rect.bottom.ceil(),
+    });
+    cancelCrop();
+  }
+
   ui.Image? image;
   final rasterChanges = ChangeNotifier();
   int? _frameCallback;
@@ -286,8 +345,7 @@ class EditorController extends ChangeNotifier {
       }
       return result;
     } catch (e) {
-      error = e.toString();
-      if (!_disposed) notifyListeners();
+      showError(e);
       rethrow;
     }
   }
@@ -300,6 +358,8 @@ class EditorController extends ChangeNotifier {
     width = w;
     height = h;
     await clearRecovery();
+    cropRect = null;
+    if (tool == 'Recortar') tool = 'Pincel';
     title = 'Sin título';
     dirty = false;
     cloneOrigin = null;
@@ -324,6 +384,8 @@ class EditorController extends ChangeNotifier {
     if (handle != 0) await engine.command({'op': 'close', 'handle': handle});
     handle = h;
     await configureHistory();
+    cropRect = null;
+    if (tool == 'Recortar') tool = 'Pincel';
     cloneOrigin = null;
     await engine.command({
       'op': 'brush_configure',
@@ -501,7 +563,9 @@ class EditorController extends ChangeNotifier {
     if (selected != null && selected != tool && hasCurve) {
       unawaited(finishCurve().catchError((Object _) {}));
     }
+    if (selected != null && selected != 'Recortar') cropRect = null;
     tool = selected ?? tool;
+    error = null;
     color = ink ?? color;
     size = width ?? size;
     opacity = alpha ?? opacity;
@@ -635,8 +699,7 @@ class EditorController extends ChangeNotifier {
       rasterChanges.notifyListeners();
       old?.dispose();
     } catch (e) {
-      error = e.toString();
-      if (!_disposed) notifyListeners();
+      showError(e);
     } finally {
       _rendering = false;
       if (_requested && !_disposed) scheduleFrame();
@@ -662,6 +725,7 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _errorTimer?.cancel();
     if (_frameCallback != null) {
       SchedulerBinding.instance.cancelFrameCallbackWithId(_frameCallback!);
       _frameCallback = null;

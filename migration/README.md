@@ -77,3 +77,11 @@ El workflow `Drawing Rust Flutter migration` compila Linux, Android, Windows, ma
 ### Dependencias de IA
 
 `prepare_ai.py` descarga en compilación el modelo oficial fijado por commit y SHA-256. ONNX Runtime 1.23.2 se fija por SHA-256 para Linux, Windows, macOS y Android; Apple móvil usa el XCFramework estático 1.23.2 extraído del paquete oficial firmado `Microsoft.ML.OnnxRuntime` de NuGet, con mínimo iOS/iPadOS 15.1. Se fijan SHA-256 del paquete completo y del archivo XCFramework; no se desactiva TLS ni se usa un espejo de terceros. Los binarios y el modelo no se guardan en git. La aplicación no requiere conexión para esta función. Las licencias MIT están incluidas como recursos `assets/remove_ai/`; el código Rust de integración usa el paquete `ort` (MIT/Apache-2.0).
+
+### Selector de color, herramientas y recorte
+
+El selector usa un plano de saturación/brillo y una banda de tono, con controles HSV, HEX y RGB sincronizados. Aplicar confirma el color; Cancelar conserva el anterior. Recientes (12) y favoritos (24) se guardan en `colors.json` en el directorio de soporte de la aplicación; si no se puede escribir, siguen disponibles durante la sesión.
+
+Dibujar, Editar y Organizar se abren pulsando su encabezado. Las herramientas completas están en la lista desplazable, sin menú de tres puntos por sección. Dibujar contiene dos subsecciones independientes: Figuras sin relleno y Figuras con relleno. El grosor de contorno es independiente del tamaño del pincel. El botón de herramientas de la barra superior oculta/restaura todo el panel izquierdo sin afectar al panel Capas.
+
+Recortar activa un marco propio: arrastrar para crearlo, arrastrar dentro para moverlo y usar sus ocho tiradores para ajustarlo. Aplicar recorte (o Intro) cambia las dimensiones de todas las capas en una única operación deshacer; Cancelar recorte (o Escape) deja el documento intacto. Los errores se muestran una sola vez, sin prefijos técnicos repetidos; se pueden cerrar y desaparecen tras seis segundos.

@@ -64,6 +64,58 @@ void main() {
     });
   });
 
+  testWidgets('tools panel hides independently and nested shapes expose both variants', (tester) async {
+    tester.view.physicalSize=const Size(1200,900);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    late EditorController c;
+    await tester.runAsync(() async { c=EditorController(await EngineWorker.start()); await c.create(100,100); });
+    await tester.pumpWidget(MaterialApp(theme:StudioTheme.light,home:Workspace(controller:c)));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Más herramientas de Dibujar'),findsNothing);
+    final original=tester.getSize(find.byType(DrawingCanvas)).width;
+    await tester.tap(find.byKey(const Key('toggle-tools')));await tester.pumpAndSettle();
+    expect(find.text('Dibujar'),findsNothing);
+    expect(tester.getSize(find.byType(DrawingCanvas)).width,greaterThan(original));
+    expect(find.text('Capas (1)'),findsOneWidget);
+    await tester.tap(find.byKey(const Key('toggle-tools')));await tester.pumpAndSettle();
+    final header=find.byKey(const Key('section-Figuras sin relleno'));
+    await tester.ensureVisible(header);await tester.tap(header);await tester.pumpAndSettle();
+    expect(find.text('Rectángulo'),findsOneWidget);
+    await tester.ensureVisible(header);await tester.tap(header);await tester.pumpAndSettle();
+    final filled=find.byKey(const Key('section-Figuras con relleno'));
+    await tester.ensureVisible(filled);await tester.tap(filled);await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Rectángulo relleno'));
+    expect(find.text('Rectángulo relleno'),findsOneWidget);
+    c.showError(StateError('Bad state: Selecciona un área.'));
+    await tester.pump();expect(find.text('Selecciona un área.'),findsOneWidget);
+    await tester.pump(const Duration(seconds:7));expect(c.error,isNull);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async { c.dispose(); await c.closed; });
+  });
+
+  testWidgets('crop can be drawn, resized and cancelled without changing pixels', (tester) async {
+    tester.view.physicalSize=const Size(1200,900);tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    late EditorController c;
+    await tester.runAsync(() async { c=EditorController(await EngineWorker.start());await c.create(100,100);await c.startCrop(); });
+    await tester.pumpWidget(MaterialApp(theme:StudioTheme.light,home:Workspace(controller:c)));await tester.pumpAndSettle();
+    final state=tester.state<DrawingCanvasState>(find.byType(DrawingCanvas));
+    final origin=tester.getTopLeft(find.byType(DrawingCanvas));
+    Offset point(double x,double y)=>origin+Offset(state.bounds.left+x/100*state.bounds.width,state.bounds.top+y/100*state.bounds.height);
+    final drag=await tester.startGesture(point(10,10));await drag.moveTo(point(70,70));await drag.up();await tester.pump();
+    expect(c.cropRect!.width,closeTo(60,.01));
+    final resize=await tester.startGesture(point(70,70));await resize.moveTo(point(80,80));await resize.up();await tester.pump();
+    expect(c.cropRect!.width,closeTo(70,.01));
+    final move=await tester.startGesture(point(40,40));await move.moveTo(point(45,45));await move.up();await tester.pump();
+    expect(c.cropRect!.left,closeTo(15,.01));
+    await tester.tap(find.text('Cancelar recorte'));await tester.pumpAndSettle();
+    expect(c.cropRect,isNull);expect([c.width,c.height],[100,100]);expect(c.dirty,isFalse);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());await tester.runAsync(() async {c.dispose();await c.closed;});
+  });
   for (final size in [
     const Size(1024, 600),
     const Size(800, 480),

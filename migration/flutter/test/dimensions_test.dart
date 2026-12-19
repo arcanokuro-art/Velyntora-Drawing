@@ -51,6 +51,30 @@ void main() {
       await dir.delete(recursive: true);
     }
   });
+  test('crop rectangle needs no selection, cancellation is inert and one undo restores every layer', () async {
+    final c = EditorController(await EngineWorker.start());
+    try {
+      await c.create(128,96);
+      await c.edit('shape', {'kind':'Rectángulo relleno','x0':10,'y0':10,'x1':80,'y1':70,'size':3,'color':0xff8844cc,'opacity':1});
+      await c.layer('add', c.active);
+      await c.edit('shape', {'kind':'Elipse rellena','x0':30,'y0':20,'x1':90,'y1':80,'size':3,'color':0xff228855,'opacity':1});
+      final before = await c.save();
+      await c.startCrop();
+      c.updateCrop(const Rect.fromLTRB(10,12,80,72));
+      c.cancelCrop();
+      expect(await c.save(),before);
+      await c.startCrop();
+      c.updateCrop(const Rect.fromLTRB(10,12,80,72));
+      await c.applyCrop();
+      expect([c.width,c.height],[70,60]);
+      expect(c.tool,isNot('Recortar'));
+      await c.edit('undo');
+      expect([c.width,c.height],[128,96]);
+      expect(await c.save(),before);
+      await expectLater(c.edit('crop_rect',{'left':0,'top':0,'right':129,'bottom':30}),throwsStateError);
+      expect(await c.save(),before);
+    } finally { c.dispose(); await c.closed; }
+  });
   for (final width in [380.0, 1200.0]) {
     testWidgets('dimensions validate inputs and keep aspect at width $width', (
       tester,

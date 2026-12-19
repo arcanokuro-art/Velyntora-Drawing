@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas.dart';
+import 'color_dialog.dart';
+import 'color_memory.dart';
 import 'ai_dialog.dart';
 import 'print_service.dart';
 import 'dimensions_dialog.dart';
@@ -62,8 +64,10 @@ class _WorkspaceState extends State<Workspace> {
   EditorController get c => widget.controller;
   bool busy = false;
   bool layersVisible = true;
+  bool toolsVisible = true;
+  final colorMemory = ColorMemory();
   final canvasKey = GlobalKey<DrawingCanvasState>();
-  final collapsedGroups = <String>{};
+  final collapsedGroups = <String>{'Figuras sin relleno','Figuras con relleno'};
   Future<void> run(Future<void> Function() action) async {
     if (busy) return;
     setState(() => busy = true);
@@ -71,8 +75,7 @@ class _WorkspaceState extends State<Workspace> {
       await action();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        c.showError(e);
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -213,60 +216,14 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> colorDialog() async {
-    final hex = TextEditingController(
-      text: c.color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2),
-    );
-    final value = await showDialog<int>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Color'),
-        content: SizedBox(
-          width: 320,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: palette
-                    .map(
-                      (color) => InkWell(
-                        onTap: () => Navigator.pop(context, color.toARGB32()),
-                        child: Container(width: 34, height: 34, color: color),
-                      ),
-                    )
-                    .toList(),
-              ),
-              TextField(
-                controller: hex,
-                decoration: const InputDecoration(
-                  labelText: 'HEX · RRGGBB',
-                  prefixText: '#',
-                ),
-                maxLength: 6,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final n = int.tryParse(hex.text, radix: 16);
-              if (n != null && hex.text.length == 6) {
-                Navigator.pop(context, 0xff000000 | n);
-              }
-            },
-            child: const Text('Aplicar'),
-          ),
-        ],
-      ),
-    );
-    if (value != null) c.settings(ink: Color(value));
-    hex.dispose();
+    await colorMemory.load();
+    if (!mounted) return;
+    final value = await showDialog<Color>(context:context,
+      builder:(_) => ColorDialog(initial:c.color,memory:colorMemory,palette:palette));
+    if (value != null) {
+      c.settings(ink:value);
+      await colorMemory.remember(value.toARGB32());
+    }
   }
 
   Future<void> brushes() async {
@@ -475,7 +432,7 @@ class _WorkspaceState extends State<Workspace> {
     await c.finishCurve();
     if (!mounted) return;
     if (action == 'crop_selection') {
-      await c.edit(action);
+      await c.startCrop();
       return;
     }
     final args = await showDialog<Map<String, dynamic>>(
@@ -633,9 +590,9 @@ class _WorkspaceState extends State<Workspace> {
               run(() => editAction('none')),
         },
         const SingleActivator(LogicalKeyboardKey.enter): () =>
-            run(c.finishCurve),
+            run(c.tool == 'Recortar' ? c.applyCrop : c.finishCurve),
         const SingleActivator(LogicalKeyboardKey.escape): () => run(
-          () => c.hasCurve ? c.curveAction('cancel') : editAction('none'),
+          () async { if(c.tool == 'Recortar') { c.cancelCrop(); } else { await (c.hasCurve ? c.curveAction('cancel') : editAction('none')); } },
         ),
         const SingleActivator(LogicalKeyboardKey.delete): () => run(
           () => c.hasCurve ? c.curveAction('remove') : editAction('delete'),
@@ -682,7 +639,7 @@ class _WorkspaceState extends State<Workspace> {
                   Container(
                     color: Theme.of(context).colorScheme.errorContainer,
                     padding: const EdgeInsets.all(8),
-                    child: Text(c.error!),
+                    child: Row(children:[Expanded(child:Text(c.error!)),IconButton(tooltip:'Cerrar mensaje',onPressed:c.clearError,icon:const Icon(Icons.close))]),
                   ),
                 Expanded(
                   child: LayoutBuilder(
@@ -692,7 +649,7 @@ class _WorkspaceState extends State<Workspace> {
                       final wide = box.maxWidth >= 800;
                       return Row(
                         children: [
-                          SizedBox(
+                          if (toolsVisible) SizedBox(
                             width: wide ? (box.maxWidth * .142).clamp(200.0, 224.0) : 64,
                             child: _studioPanel(_tools(wide)),
                           ),
@@ -741,7 +698,7 @@ class _WorkspaceState extends State<Workspace> {
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(
       children: [
-        const SizedBox(width: 12),
+        IconButton(key:const Key('toggle-tools'),tooltip:toolsVisible?'Ocultar herramientas':'Mostrar herramientas',onPressed:()=>setState(()=>toolsVisible=!toolsVisible),icon:Icon(toolsVisible?Icons.menu_open:Icons.menu)),
         Expanded(child: _menus()),
         if (c.dirty)
           Tooltip(
@@ -1022,7 +979,16 @@ class _WorkspaceState extends State<Workspace> {
       ),
     ),
   );
-  Widget _options() => Container(
+  Widget _cropOptions() => Container(
+    color:StudioTheme.panel,padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),
+    child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+      const Icon(Icons.crop),const SizedBox(width:8),
+      Text(c.cropRect==null?'Arrastra en el lienzo para marcar el recorte':'${c.cropRect!.width.ceil()} × ${c.cropRect!.height.ceil()} px · Arrastra los bordes para ajustar'),
+      const SizedBox(width:16),TextButton(onPressed:c.cancelCrop,child:const Text('Cancelar recorte')),
+      FilledButton(onPressed:c.cropRect!=null && c.cropRect!.width>=1 && c.cropRect!.height>=1?()=>run(c.applyCrop):null,child:const Text('Aplicar recorte')),
+    ])),
+  );
+  Widget _options() => c.tool=='Recortar'?_cropOptions():Container(
     width: double.infinity,
     alignment: Alignment.centerLeft,
     decoration: const BoxDecoration(
@@ -1036,6 +1002,8 @@ class _WorkspaceState extends State<Workspace> {
         children: [
           Text(c.tool, style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(width: 12),
+          if (outlineShapeTools.contains(c.tool)) const Text('Sin relleno'),
+          if (figureTools.contains(c.tool) && c.tool != 'Degradado' && !outlineShapeTools.contains(c.tool)) const Text('Con relleno'),
           if (c.retainedObject != null)
             TextButton(
               onPressed: () => run(editObject),
@@ -1131,17 +1099,17 @@ class _WorkspaceState extends State<Workspace> {
             'Rectángulo',
             'Elipse',
           ].contains(c.tool)) ...[
-            const Text('Tamaño'),
+            Text(outlineShapeTools.contains(c.tool)?'Grosor':'Tamaño'),
             SizedBox(
               width: 142,
               child: Slider(
                 min: 1,
-                max: 300,
-                value: c.size,
-                onChanged: (n) => c.settings(width: n),
+                max: outlineShapeTools.contains(c.tool)?100:300,
+                value: outlineShapeTools.contains(c.tool)?c.shapeWidth:c.size,
+                onChanged: (n) { if(outlineShapeTools.contains(c.tool)) { c.shapeWidth=n; c.settings(); } else { c.settings(width:n); } },
               ),
             ),
-            _valueChip('${c.size.round()} px'),
+            _valueChip('${(outlineShapeTools.contains(c.tool)?c.shapeWidth:c.size).round()} px'),
           ],
           const SizedBox(width: 20),
           const Text('Opacidad'),
@@ -1170,7 +1138,7 @@ class _WorkspaceState extends State<Workspace> {
           ],
           const SizedBox(width: 20),
           IconButton(
-            tooltip: 'Elegir color HEX',
+            tooltip: 'Elegir color',
             onPressed: colorDialog,
             icon: Container(
               width: 28,
@@ -1223,7 +1191,9 @@ class _WorkspaceState extends State<Workspace> {
   );
 
   void selectTool(String name) {
-    if (name == 'Eliminar con IA') {
+    if (name == 'Recortar') {
+      run(c.startCrop);
+    } else if (name == 'Eliminar con IA') {
       run(() async {
         await c.finishCurve();
         if (!mounted) return;
@@ -1302,6 +1272,16 @@ class _WorkspaceState extends State<Workspace> {
     ],
     child: _toolRow(label, icon, height),
   );
+  Widget _nativeTool(String name,double row) => _toolRow(
+    name=='Cubeta'?'Relleno':name,tools.firstWhere((t)=>t.$1==name).$2,row,
+    selected:c.tool==name,onTap:()=>selectTool(name));
+  Widget _sectionHeader(String name,{bool nested=false}) => InkWell(
+    key:Key('section-$name'),onTap:()=>setState(() {if(!collapsedGroups.remove(name)) collapsedGroups.add(name);}),
+    child:Padding(padding:EdgeInsets.fromLTRB(nested?14:20,8,10,8),child:Row(children:[
+      Expanded(child:Text(name,style:TextStyle(fontSize:nested?13:17,fontWeight:FontWeight.w700))),
+      Icon(collapsedGroups.contains(name)?Icons.expand_more:Icons.expand_less,size:18),
+    ])),
+  );
   Widget _tools(bool wide) => Material(
     color: StudioTheme.panel,
     child: LayoutBuilder(
@@ -1321,7 +1301,7 @@ class _WorkspaceState extends State<Workspace> {
             ],
           );
         }
-        final row = ((bounds.maxHeight - 190) / 13).clamp(28.0, 44.0);
+        const row = 38.0;
         return ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
@@ -1331,101 +1311,22 @@ class _WorkspaceState extends State<Workspace> {
                   padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   child: Divider(height: 1),
                 ),
-              SizedBox(
-                height: 38,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: Text(
-                        group,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Más herramientas de $group',
-                      onSelected: selectTool,
-                      icon: const Icon(Icons.more_horiz, size: 17),
-                      itemBuilder: (_) => [
-                        for (final name
-                            in toolGroups.firstWhere((g) => g.$1 == group).$2)
-                          PopupMenuItem(value: name, child: Text(name)),
-                      ],
-                    ),
-                    IconButton(
-                      tooltip: 'Plegar $group',
-                      icon: Icon(
-                        collapsedGroups.contains(group)
-                            ? Icons.expand_more
-                            : Icons.expand_less,
-                        size: 18,
-                      ),
-                      onPressed: () => setState(() {
-                        if (!collapsedGroups.remove(group)) {
-                          collapsedGroups.add(group);
-                        }
-                      }),
-                    ),
-                  ],
-                ),
-              ),
+              _sectionHeader(group),
               if (!collapsedGroups.contains(group)) ...[
                 if (group == 'Dibujar') ...[
-                  for (final name in ['Pincel', 'Lápiz', 'Borrador'])
-                    _toolRow(
-                      name,
-                      tools.firstWhere((t) => t.$1 == name).$2,
-                      row,
-                      selected: c.tool == name,
-                      onTap: () => selectTool(name),
-                    ),
-                  _toolRow(
-                    'Aerógrafo',
-                    Icons.air,
-                    row,
-                    onTap: () => run(() async {
-                      final preset = c.presets
-                          .where(
-                            (p) => (p['name'] as String).toLowerCase().contains(
-                              'airbrush',
-                            ),
-                          )
-                          .firstOrNull;
-                      if (preset != null) {
-                        await c.chooseBrush(preset['id'] as int);
-                      } else {
-                        await brushes();
-                      }
-                    }),
-                  ),
-                  _toolRow(
-                    'Relleno',
-                    Icons.format_color_fill_outlined,
-                    row,
-                    selected: c.tool == 'Cubeta',
-                    onTap: () => selectTool('Cubeta'),
-                  ),
-                  _toolRow(
-                    'Degradado',
-                    Icons.gradient,
-                    row,
-                    selected: c.tool == 'Degradado',
-                    onTap: () => selectTool('Degradado'),
-                  ),
+                  for(final name in ['Pincel','Lápiz','Borrador','Cubeta','Degradado','Cuentagotas','Línea/curva']) _nativeTool(name,row),
+                  _toolRow('Aerógrafo',Icons.air,row,onTap:()=>run(() async {
+                    final preset=c.presets.where((p)=>(p['name'] as String).toLowerCase().contains('airbrush')).firstOrNull;
+                    if(preset!=null) { await c.chooseBrush(preset['id'] as int); } else { await brushes(); }
+                  })),
+                  for(final filled in [false,true]) ...[
+                    _sectionHeader(filled?'Figuras con relleno':'Figuras sin relleno',nested:true),
+                    if(!collapsedGroups.contains(filled?'Figuras con relleno':'Figuras sin relleno'))
+                      for(final name in (filled?['Rectángulo relleno','Elipse rellena','Triángulo relleno','Rectángulo redondeado relleno','Forma libre rellena']:outlineShapeTools)) _nativeTool(name,row),
+                  ],
                 ],
                 if (group == 'Editar') ...[
-                  _toolPopup('Seleccionar', Icons.crop_square, row, [
-                    for (final name in [
-                      'Selección rectangular',
-                      'Selección elíptica',
-                      'Lazo',
-                      'Varita',
-                    ])
-                      (name, name),
-                  ], selectTool),
+                  for(final name in toolGroups.firstWhere((g)=>g.$1=='Editar').$2) _nativeTool(name,row),
                   _toolRow(
                     'Recortar',
                     Icons.crop,
@@ -1452,11 +1353,7 @@ class _WorkspaceState extends State<Workspace> {
                   ),
                 ],
                 if (group == 'Organizar') ...[
-                  _toolPopup('Mover', Icons.open_with, row, [
-                    ('Mover píxeles', 'Mover píxeles'),
-                    ('Mover selección', 'Mover selección'),
-                    ('Desplazar', 'Desplazar vista'),
-                  ], selectTool),
+                  for(final name in toolGroups.firstWhere((g)=>g.$1=='Organizar').$2) _nativeTool(name,row),
                   _toolPopup(
                     'Transformar',
                     Icons.transform,

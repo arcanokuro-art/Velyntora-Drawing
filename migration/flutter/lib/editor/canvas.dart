@@ -16,6 +16,7 @@ const selectionTools = {
   'Lazo': 'lasso',
 };
 const paintTools = {'Pincel', 'Lápiz', 'Borrador', 'Tampón', 'Recoloración'};
+const outlineShapeTools = {'Rectángulo', 'Elipse', 'Triángulo', 'Rectángulo redondeado', 'Forma libre'};
 const figureTools = {
   'Rectángulo',
   'Rectángulo relleno',
@@ -65,7 +66,46 @@ class DrawingCanvasState extends State<DrawingCanvas>
   double gestureZoom = 1, gestureDistance = 1;
   Offset gestureCenter = Offset.zero, gesturePan = Offset.zero;
   final List<Offset> draft = [];
+  Rect? cropOriginal;
+  String cropHandle = 'new';
   Offset cloneOffset = Offset.zero;
+
+  List<Offset> cropHandles(Rect r) => [r.topLeft, r.topCenter, r.topRight,
+    r.centerRight, r.bottomRight, r.bottomCenter, r.bottomLeft, r.centerLeft];
+  void beginCrop(Offset p) {
+    cropOriginal = c.cropRect;
+    cropHandle = 'new';
+    final r = cropOriginal;
+    if (r != null && r.width >= 1 && r.height >= 1) {
+      final handles = cropHandles(r);
+      for (var i = 0; i < handles.length; i++) {
+        if ((handles[i] - p).distance * scale <= 12) {
+          cropHandle = '$i';
+          return;
+        }
+      }
+      if (r.contains(p)) { cropHandle = 'move'; return; }
+    }
+    c.updateCrop(Rect.fromPoints(p, p));
+  }
+  void dragCrop(Offset raw) {
+    final p = Offset(raw.dx.clamp(0.0, c.width.toDouble()), raw.dy.clamp(0.0, c.height.toDouble()));
+    final r = cropOriginal;
+    if (cropHandle == 'new' || r == null) {
+      c.updateCrop(Rect.fromPoints(start!, p));
+    } else if (cropHandle == 'move') {
+      final d = p - start!;
+      c.updateCrop(r.shift(Offset(d.dx.clamp(-r.left, c.width-r.right), d.dy.clamp(-r.top, c.height-r.bottom))));
+    } else {
+      final i = int.parse(cropHandle);
+      var l = r.left, t = r.top, right = r.right, b = r.bottom;
+      if ([0,6,7].contains(i)) l = p.dx.clamp(0.0, right-1);
+      if ([0,1,2].contains(i)) t = p.dy.clamp(0.0, b-1);
+      if ([2,3,4].contains(i)) right = p.dx.clamp(l+1, c.width.toDouble());
+      if ([4,5,6].contains(i)) b = p.dy.clamp(t+1, c.height.toDouble());
+      c.updateCrop(Rect.fromLTRB(l,t,right,b));
+    }
+  }
   Timer? spray;
   double lastPressure = 1;
   EditorController get c => widget.controller;
@@ -113,7 +153,9 @@ class DrawingCanvasState extends State<DrawingCanvas>
     spray?.cancel();
     spray = null;
     if (drawingPointer != null) {
-      if (c.tool == 'Línea/curva') {
+      if (c.tool == 'Recortar') {
+        c.updateCrop(cropOriginal);
+      } else if (c.tool == 'Línea/curva') {
         unawaited(guard(c.curveAction('abort')));
       } else if (c.tool == 'Mover píxeles' || c.tool == 'Mover selección') {
         unawaited(guard(c.cancelMove()));
@@ -202,6 +244,7 @@ class DrawingCanvasState extends State<DrawingCanvas>
       ..clear()
       ..add(p);
     lastPressure = pressure(e);
+    if (c.tool == 'Recortar') { beginCrop(p); setState(() {}); return; }
     if (c.tool == 'Línea/curva') {
       unawaited(
         guard(
@@ -288,6 +331,7 @@ class DrawingCanvasState extends State<DrawingCanvas>
     }
     final p = doc(e.localPosition);
     lastPressure = pressure(e);
+    if (c.tool == 'Recortar') { dragCrop(p); previous = p; setState(() {}); return; }
     if (c.tool == 'Línea/curva') {
       unawaited(guard(c.curveAction('move', point: p)));
     } else if (paintTools.contains(c.tool)) {
@@ -331,7 +375,9 @@ class DrawingCanvasState extends State<DrawingCanvas>
       setState(() {});
       return;
     }
-    if (c.tool == 'Línea/curva') {
+    if (c.tool == 'Recortar') {
+      dragCrop(p);
+    } else if (c.tool == 'Línea/curva') {
       unawaited(guard(c.curveAction('up', point: p)));
     } else if (selectionTools.containsKey(c.tool)) {
       final points = c.tool == 'Lazo' ? [...draft, p] : [a, p];
@@ -345,7 +391,7 @@ class DrawingCanvasState extends State<DrawingCanvas>
             'y0': a.dy,
             'x1': p.dx,
             'y1': p.dy,
-            'size': c.size,
+            'size': outlineShapeTools.contains(c.tool) ? c.shapeWidth : c.size,
             'color': c.color.toARGB32(),
             'opacity': c.opacity,
             'points': [...draft, p].map((p) => [p.dx, p.dy]).toList(),
@@ -556,6 +602,21 @@ class EditorOverlay extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRect(bounds);
+    if (c.tool == 'Recortar' && c.cropRect != null) {
+      final r = Rect.fromPoints(point(c.cropRect!.topLeft), point(c.cropRect!.bottomRight));
+      final shade = Path()..fillType = PathFillType.evenOdd..addRect(bounds)..addRect(r);
+      canvas.drawPath(shade, Paint()..color = const Color(0x88000000));
+      canvas.drawRect(r, Paint()..color = StudioTheme.primary..style = PaintingStyle.stroke..strokeWidth = 2);
+      for (var i=1; i<3; i++) {
+        final pen = Paint()..color = Colors.white.withValues(alpha: .7)..strokeWidth = 1;
+        canvas.drawLine(Offset(r.left+r.width*i/3,r.top), Offset(r.left+r.width*i/3,r.bottom), pen);
+        canvas.drawLine(Offset(r.left,r.top+r.height*i/3), Offset(r.right,r.top+r.height*i/3), pen);
+      }
+      for (final p in [r.topLeft,r.topCenter,r.topRight,r.centerRight,r.bottomRight,r.bottomCenter,r.bottomLeft,r.centerLeft]) {
+        canvas.drawRect(Rect.fromCenter(center:p,width:9,height:9), Paint()..color=Colors.white);
+        canvas.drawRect(Rect.fromCenter(center:p,width:9,height:9), Paint()..color=StudioTheme.primary..style=PaintingStyle.stroke);
+      }
+    }
     final boundary = Path();
     for (final line in c.selectionLines) {
       final a = point(Offset(line[0].toDouble(), line[1].toDouble()));

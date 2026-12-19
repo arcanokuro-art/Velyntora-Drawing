@@ -181,6 +181,15 @@ impl Document {
         self.end();
         Ok(())
     }
+    pub fn crop_rect(&mut self, left: usize, top: usize, right: usize, bottom: usize) -> Result<(), String> {
+        if left >= right || top >= bottom || right > self.width || bottom > self.height {
+            return Err("Marca un área de recorte dentro del lienzo".into());
+        }
+        let (w, h) = (right - left, bottom - top);
+        limit(w, h, self.state.layers.len())?;
+        if (w, h) == (self.width, self.height) { return Ok(()); }
+        self.shift_canvas(w, h, -(left as i32), -(top as i32))
+    }
     pub fn crop_selection(&mut self) -> Result<(), String> {
         let [l, t, r, b] = self
             .state

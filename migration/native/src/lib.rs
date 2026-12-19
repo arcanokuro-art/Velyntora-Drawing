@@ -165,6 +165,12 @@ fn call(v: Value) -> Result<Value, String> {
             v["anchor"].as_u64().unwrap_or(4) as usize,
         )?,
         "crop_selection" => d.crop_selection()?,
+        "crop_rect" => d.crop_rect(
+            v["left"].as_u64().ok_or("Límite de recorte inválido")? as usize,
+            v["top"].as_u64().ok_or("Límite de recorte inválido")? as usize,
+            v["right"].as_u64().ok_or("Límite de recorte inválido")? as usize,
+            v["bottom"].as_u64().ok_or("Límite de recorte inválido")? as usize,
+        )?,
         "effect" => d.effect(
             v["kind"].as_u64().unwrap_or(99) as u32,
             number(&v, "amount", 10.) as i32,

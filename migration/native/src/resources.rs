@@ -85,7 +85,7 @@ pub fn operation(d: &Document, op: &str, v: &Value) -> u64 {
             let th = bottom.div_ceil(64).saturating_sub(top / 64);
             (tw as u64) * (th as u64) * (64 * 64 * 4 + 96) * 3 + 4 * MIB
         }
-        "resize_image" | "resize_canvas" | "crop_selection" => {
+        "resize_image" | "resize_canvas" | "crop_selection" | "crop_rect" => {
             let (nw, nh) = if op == "crop_selection" {
                 d.state
                     .selection
@@ -93,6 +93,11 @@ pub fn operation(d: &Document, op: &str, v: &Value) -> u64 {
                     .and_then(|s| s.bounds())
                     .map(|b| (b[2] - b[0], b[3] - b[1]))
                     .unwrap_or((w, h))
+            } else if op == "crop_rect" {
+                (
+                    v["right"].as_u64().unwrap_or(0).saturating_sub(v["left"].as_u64().unwrap_or(0)).min(6000) as usize,
+                    v["bottom"].as_u64().unwrap_or(0).saturating_sub(v["top"].as_u64().unwrap_or(0)).min(6000) as usize,
+                )
             } else {
                 (
                     v["width"].as_u64().unwrap_or(0).min(6000) as usize,
