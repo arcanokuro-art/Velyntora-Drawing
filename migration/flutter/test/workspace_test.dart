@@ -20,6 +20,50 @@ void main() {
     expect(grouped.length, tools.length);
     expect(grouped.toSet(), tools.map((tool) => tool.$1).toSet());
   });
+  testWidgets('brush selector shows the active name and searches the real catalogue', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    late EditorController c;
+    await tester.runAsync(() async {
+      c = EditorController(await EngineWorker.start());
+      await c.create(64, 48);
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: StudioTheme.light,
+      home: Workspace(controller: c),
+    ));
+    await tester.pumpAndSettle();
+    final preset = c.presets.first;
+    final name = preset['name'] as String;
+    await tester.tap(find.byKey(const Key('active-brush-selector')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('brush-search')), 'NO_MATCH_BRUSH');
+    await tester.pumpAndSettle();
+    expect(find.text('No hay pinceles con ese nombre.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('brush-search')), name);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('brush-preset-${preset['id']}')));
+    for (var i = 0; i < 50 && c.brushId != preset['id']; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    expect(c.brushId, preset['id']);
+    expect(find.descendant(
+      of: find.byKey(const Key('active-brush-selector')),
+      matching: find.text(name),
+    ), findsOneWidget);
+    expect(find.text('Velyntora Drawing'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      c.dispose();
+      await c.closed;
+    });
+  });
+
   for (final size in [
     const Size(1024, 600),
     const Size(800, 480),

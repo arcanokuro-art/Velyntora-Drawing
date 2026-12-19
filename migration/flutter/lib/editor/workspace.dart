@@ -270,53 +270,90 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> brushes() async {
+    var query = '';
+    String? category;
     final id = await showDialog<int>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Pinceles originales'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, 0),
-            child: Row(
-              children: [
-                Icon(
-                  c.brushId == 0 ? Icons.check : Icons.brush_outlined,
-                  size: 18,
-                ),
-                const SizedBox(width: 10),
-                const Text('Clásico'),
-              ],
-            ),
-          ),
-          for (final category
-              in c.presets.map((p) => p['category'] as String).toSet()) ...[
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                category,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-            for (final preset in c.presets.where(
-              (p) => p['category'] == category,
-            ))
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, preset['id'] as int),
-                child: Row(
-                  children: [
-                    Icon(
-                      c.brushId == preset['id']
-                          ? Icons.check
-                          : Icons.brush_outlined,
-                      size: 18,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final presets = <Map<String, dynamic>>[
+            {'id': 0, 'name': 'Clásico', 'category': 'Básicos'},
+            ...c.presets,
+          ];
+          final visible = presets.where((p) =>
+            (category == null || p['category'] == category) &&
+            ('${p['name']} ${p['category']}').toLowerCase().contains(query));
+          return AlertDialog(
+            title: const Text('Elegir pincel'),
+            content: SizedBox(
+              width: 560,
+              height: MediaQuery.sizeOf(context).height * .58,
+              child: Column(
+                children: [
+                  TextField(
+                    key: const Key('brush-search'),
+                    decoration: const InputDecoration(
+                      hintText: 'Buscar por nombre o categoría',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                      isDense: true,
                     ),
-                    const SizedBox(width: 10),
-                    Flexible(child: Text(preset['name'] as String)),
-                  ],
-                ),
+                    onChanged: (value) =>
+                        update(() => query = value.trim().toLowerCase()),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButton<String>(
+                    isExpanded: true,
+                    value: category ?? '',
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('Todas las categorías'),
+                      ),
+                      for (final name in presets.map((p) => p['category'] as String).toSet())
+                        DropdownMenuItem(value: name, child: Text(name)),
+                    ],
+                    onChanged: (value) => update(() {
+                      category = value == '' ? null : value;
+                    }),
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: visible.isEmpty
+                        ? const Center(child: Text('No hay pinceles con ese nombre.'))
+                        : ListView(
+                            children: [
+                              for (final preset in visible)
+                                ListTile(
+                                  key: ValueKey('brush-preset-${preset['id']}'),
+                                  selected: c.brushId == preset['id'],
+                                  selectedTileColor: StudioTheme.selection,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  leading: Icon(
+                                    c.brushId == preset['id']
+                                        ? Icons.check_circle_outline
+                                        : Icons.brush_outlined,
+                                  ),
+                                  title: Text(preset['name'] as String),
+                                  subtitle: Text(preset['category'] as String),
+                                  onTap: () => Navigator.pop(context, preset['id'] as int),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
               ),
-          ],
-        ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cerrar'),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (id != null) await c.chooseBrush(id);
@@ -645,8 +682,10 @@ class _WorkspaceState extends State<Workspace> {
                       final wide = box.maxWidth >= 800;
                       return Row(
                         children: [
-                          SizedBox(width: wide ? 200 : 64, child: _tools(wide)),
-                          const VerticalDivider(width: 1),
+                          SizedBox(
+                            width: wide ? (box.maxWidth * .142).clamp(180.0, 224.0) : 64,
+                            child: _studioPanel(_tools(wide)),
+                          ),
                           Expanded(
                             child: AbsorbPointer(
                               absorbing: busy,
@@ -658,10 +697,9 @@ class _WorkspaceState extends State<Workspace> {
                             ),
                           ),
                           if (wide && layersVisible) ...[
-                            const VerticalDivider(width: 1),
                             SizedBox(
-                              width: box.maxWidth >= 1200 ? 286 : 240,
-                              child: _layers(),
+                              width: box.maxWidth >= 1200 ? (box.maxWidth * .218).clamp(280.0, 340.0) : 240,
+                              child: _studioPanel(_layers()),
                             ),
                           ],
                         ],
@@ -676,12 +714,21 @@ class _WorkspaceState extends State<Workspace> {
       ),
     ),
   );
+  Widget _studioPanel(Widget child) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: StudioTheme.panel,
+      border: Border.all(color: StudioTheme.border),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: child,
+  );
   Widget _menuBar() => Container(
     decoration: const BoxDecoration(
       color: StudioTheme.panel,
       border: Border(bottom: BorderSide(color: StudioTheme.border)),
     ),
-    padding: const EdgeInsets.symmetric(vertical: 10),
+    padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(
       children: [
         const SizedBox(width: 12),
@@ -968,8 +1015,11 @@ class _WorkspaceState extends State<Workspace> {
   Widget _options() => Container(
     width: double.infinity,
     alignment: Alignment.centerLeft,
-    color: StudioTheme.background,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    decoration: const BoxDecoration(
+      color: StudioTheme.panel,
+      border: Border(bottom: BorderSide(color: StudioTheme.border)),
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -987,15 +1037,19 @@ class _WorkspaceState extends State<Workspace> {
             ),
           if (c.tool == 'Pincel')
             OutlinedButton(
+              key: const Key('active-brush-selector'),
               onPressed: () => run(brushes),
               child: Row(
                 children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 240),
-                    child: Text(
-                      c.brushName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  Tooltip(
+                    message: c.brushName,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 210),
+                      child: Text(
+                        c.brushName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1211,7 +1265,8 @@ class _WorkspaceState extends State<Workspace> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     color: selected ? StudioTheme.primary : StudioTheme.text,
                   ),
                 ),
@@ -1238,7 +1293,7 @@ class _WorkspaceState extends State<Workspace> {
     child: _toolRow(label, icon, height),
   );
   Widget _tools(bool wide) => Material(
-    color: StudioTheme.background,
+    color: StudioTheme.panel,
     child: LayoutBuilder(
       builder: (context, bounds) {
         if (!wide) {
@@ -1256,7 +1311,7 @@ class _WorkspaceState extends State<Workspace> {
             ],
           );
         }
-        final row = ((bounds.maxHeight - 190) / 13).clamp(24.0, 44.0);
+        final row = ((bounds.maxHeight - 190) / 13).clamp(34.0, 44.0);
         return ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
@@ -1275,7 +1330,7 @@ class _WorkspaceState extends State<Workspace> {
                       child: Text(
                         group,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 17,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1444,18 +1499,18 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Widget _layers() => Material(
-    color: StudioTheme.background,
+    color: StudioTheme.panel,
     child: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
+          padding: const EdgeInsets.fromLTRB(20, 14, 8, 12),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   'Capas (${c.layers.length})',
                   style: const TextStyle(
-                    fontSize: 17,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1468,6 +1523,11 @@ class _WorkspaceState extends State<Workspace> {
             ],
           ),
         ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 14),
+          child: Divider(height: 1),
+        ),
+        const SizedBox(height: 12),
         if (c.layers.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1497,9 +1557,11 @@ class _WorkspaceState extends State<Workspace> {
                     ),
                   ),
                 ),
+                const SizedBox(width: 10),
+                const Text('Opacidad', style: TextStyle(fontSize: 13)),
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 102,
+                  width: 64,
                   child: TextFormField(
                     key: ValueKey(
                       '${c.active}:${c.layers[c.active]['opacity']}',
@@ -1508,7 +1570,6 @@ class _WorkspaceState extends State<Workspace> {
                         '${((c.layers[c.active]['opacity'] as num) * 100).round()}',
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'Opacidad',
                       suffixText: '%',
                       isDense: true,
                       border: OutlineInputBorder(),
@@ -1549,7 +1610,7 @@ class _WorkspaceState extends State<Workspace> {
               final i = c.layers.length - 1 - row;
               return Padding(
                 key: ValueKey('layer-$i'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Material(
                   color: i == c.active
                       ? StudioTheme.selection
@@ -1596,14 +1657,23 @@ class _WorkspaceState extends State<Workspace> {
                               size: 19,
                             ),
                           ),
-                          LayerThumbnail(controller: c, index: i),
+                          Container(
+                            padding: const EdgeInsets.all(1),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: i == c.active ? StudioTheme.primary : StudioTheme.border,
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: LayerThumbnail(controller: c, index: i),
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               c.layers[i]['name'] as String,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14),
+                              style: const TextStyle(fontSize: 15),
                             ),
                           ),
                         ],
