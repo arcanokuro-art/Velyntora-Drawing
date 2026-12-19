@@ -1,0 +1,1 @@
+int main(){using namespace velyntora;tiles::LayerPixels p;for(int i=0;i<256;i++)p.push_back((std::uint32_t(100+i%156)<<24)|(std::uint32_t(i)<<16)|(std::uint32_t((i*7)%256)<<8)|std::uint32_t(255-i));for(int k=0;k<7;k++){auto c=pixelEffect(p,16,16,k,17);for(auto n:c)for(int s=0;s<32;s+=8)std::putchar((n>>s)&255);}}
