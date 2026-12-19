@@ -277,7 +277,16 @@ class _WorkspaceState extends State<Workspace> {
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 0),
-            child: const Text('Clásico'),
+            child: Row(
+              children: [
+                Icon(
+                  c.brushId == 0 ? Icons.check : Icons.brush_outlined,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                const Text('Clásico'),
+              ],
+            ),
           ),
           for (final category
               in c.presets.map((p) => p['category'] as String).toSet()) ...[
@@ -293,7 +302,18 @@ class _WorkspaceState extends State<Workspace> {
             ))
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(context, preset['id'] as int),
-                child: Text(preset['name'] as String),
+                child: Row(
+                  children: [
+                    Icon(
+                      c.brushId == preset['id']
+                          ? Icons.check
+                          : Icons.brush_outlined,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(preset['name'] as String)),
+                  ],
+                ),
               ),
           ],
         ],
@@ -970,10 +990,13 @@ class _WorkspaceState extends State<Workspace> {
               onPressed: () => run(brushes),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 88,
-                    height: 28,
-                    child: CustomPaint(painter: _BrushStrokePreview()),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    child: Text(
+                      c.brushName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   const Icon(Icons.expand_more, size: 20),
@@ -1792,30 +1815,3 @@ const shapeTools = <String>{
   'Rectángulo redondeado relleno',
   'Forma libre rellena',
 };
-
-class _BrushStrokePreview extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(3, size.height * .7)
-      ..cubicTo(
-        size.width * .22,
-        -2,
-        size.width * .55,
-        size.height,
-        size.width - 3,
-        size.height * .2,
-      );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = StudioTheme.secondaryText
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
