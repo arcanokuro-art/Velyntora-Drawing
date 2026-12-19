@@ -356,7 +356,17 @@ class _WorkspaceState extends State<Workspace> {
         },
       ),
     );
-    if (id != null) await c.chooseBrush(id);
+    if (id != null) {
+      try {
+        await c.chooseBrush(id);
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString())),
+          );
+        }
+      }
+    }
   }
 
   Future<void> editAction(String action) async {
@@ -683,7 +693,7 @@ class _WorkspaceState extends State<Workspace> {
                       return Row(
                         children: [
                           SizedBox(
-                            width: wide ? (box.maxWidth * .142).clamp(180.0, 224.0) : 64,
+                            width: wide ? (box.maxWidth * .142).clamp(200.0, 224.0) : 64,
                             child: _studioPanel(_tools(wide)),
                           ),
                           Expanded(
@@ -698,7 +708,7 @@ class _WorkspaceState extends State<Workspace> {
                           ),
                           if (wide && layersVisible) ...[
                             SizedBox(
-                              width: box.maxWidth >= 1200 ? (box.maxWidth * .218).clamp(280.0, 340.0) : 240,
+                              width: box.maxWidth >= 1200 ? (box.maxWidth * .218).clamp(280.0, 340.0) : 248,
                               child: _studioPanel(_layers()),
                             ),
                           ],
@@ -1038,7 +1048,7 @@ class _WorkspaceState extends State<Workspace> {
           if (c.tool == 'Pincel')
             OutlinedButton(
               key: const Key('active-brush-selector'),
-              onPressed: () => run(brushes),
+              onPressed: brushes,
               child: Row(
                 children: [
                   Tooltip(
@@ -1179,7 +1189,7 @@ class _WorkspaceState extends State<Workspace> {
           ),
           IconButton(
             tooltip: 'Pinceles y ajustes',
-            onPressed: () => run(brushes),
+            onPressed: brushes,
             icon: const Icon(Icons.tune),
           ),
           if (['Cubeta', 'Varita', 'Recoloración'].contains(c.tool)) ...[
@@ -1311,7 +1321,7 @@ class _WorkspaceState extends State<Workspace> {
             ],
           );
         }
-        final row = ((bounds.maxHeight - 190) / 13).clamp(34.0, 44.0);
+        final row = ((bounds.maxHeight - 190) / 13).clamp(28.0, 44.0);
         return ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
