@@ -664,21 +664,7 @@ class _WorkspaceState extends State<Workspace> {
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Row(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Row(
-            children: [
-              Image.asset('assets/icon.png', width: 32, height: 32),
-              if (MediaQuery.sizeOf(context).width >= 1100) ...[
-                const SizedBox(width: 12),
-                const Text(
-                  'Velyntora Drawing',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ],
-          ),
-        ),
+        const SizedBox(width: 12),
         Expanded(child: _menus()),
         if (c.dirty)
           Tooltip(
