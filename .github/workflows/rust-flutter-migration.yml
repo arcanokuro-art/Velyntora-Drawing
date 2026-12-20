@@ -19,9 +19,10 @@ jobs:
           flutter-version: '3.50.3'
           cache: true
       - run: python3 migration/scripts/prepare_ai.py linux
-      - run: cargo test --locked --manifest-path migration/native/Cargo.toml
+      - run: /usr/bin/time -v cargo test --locked --manifest-path migration/native/Cargo.toml
         env:
           VELYNTORA_MIGAN_MODEL: ${{ github.workspace }}/migration/flutter/assets/remove_ai/migan_pipeline_v2.onnx
+          VELYNTORA_BIREFNET_MODEL: ${{ github.workspace }}/migration/vendor/ai/birefnet-lite-fp32.onnx
           VELYNTORA_ORT: ${{ github.workspace }}/migration/flutter/native/libonnxruntime.so
       - run: cargo build --release --locked --manifest-path migration/native/Cargo.toml
       - working-directory: migration/flutter
@@ -72,7 +73,7 @@ jobs:
         if: matrix.platform == 'linux'
         shell: bash
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 45s xvfb-run -a migration/flutter/build/linux/x64/release/bundle/velyntora_drawing --smoke-test | tee smoke.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a migration/flutter/build/linux/x64/release/bundle/velyntora_drawing --smoke-test | tee smoke.log
           grep -q VELYNTORA_SMOKE_OK smoke.log
       - if: matrix.platform == 'macos'
         shell: bash

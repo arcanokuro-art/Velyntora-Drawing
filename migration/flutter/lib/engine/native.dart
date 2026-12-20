@@ -79,6 +79,18 @@ class NativeEngine {
     }
   }
 
+  late final _activeLayerRender = library.lookupFunction<
+      Uint64 Function(Uint64, Pointer<Uint8>, Size, Size),
+      int Function(int, Pointer<Uint8>, int, int)>('vly_active_layer_preview');
+  Uint8List activeLayerPreview(int handle, int width, int height) {
+    if (width<1 || height<1 || width>1536 || height>1536) throw StateError('Vista previa de capa inválida');
+    final output=calloc<Uint8>(width*height*4);
+    try {
+      if (_activeLayerRender(handle,output,width,height)==0) throw _failure('Capa no disponible');
+      return Uint8List.fromList(output.asTypedList(width*height*4));
+    } finally { calloc.free(output); }
+  }
+
   late final _fullRender = library
       .lookupFunction<
         Uint64 Function(Uint64, Pointer<Uint8>, Size),

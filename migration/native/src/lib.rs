@@ -1,6 +1,7 @@
 pub mod adjustments;
 pub mod advanced_effects;
 pub mod ai;
+pub mod background;
 pub mod brush;
 pub mod codecs;
 pub mod curve;
@@ -130,7 +131,9 @@ fn call(v: Value) -> Result<Value, String> {
     }
     let estimate = resources::operation(r.docs.get(&h).ok_or("Documento cerrado")?, op, &v);
     if estimate > 0 {
-        r.admit(estimate)?;
+        if op == "ai_start" && v["task"] == "background" {
+            resources::within(r.resident_bytes(),estimate,resources::BIREFNET_LIMIT)?;
+        } else { r.admit(estimate)?; }
     }
     let d = r.docs.get_mut(&h).ok_or("Documento cerrado")?;
     match op {
@@ -149,6 +152,7 @@ fn call(v: Value) -> Result<Value, String> {
             }
             return Ok(json!({"width":w,"height":h,"pixels":pixels,"revision":d.revision}));
         }
+        "ai_model_check" => return Ok(json!({"valid":background::check_model(std::path::Path::new(v["model"].as_str().unwrap_or(""))).is_ok()})),
         "ai_start" => return Ok(json!({"job":ai::start(h,d,&v)?})),
         "ai_status" => return ai::status(h, v["job"].as_u64().ok_or("Falta tarea")?),
         "ai_cancel" => ai::cancel(h),
@@ -698,6 +702,24 @@ pub unsafe extern "C" fn vly_export(h: u64, kind: u32, out: *mut u8, len: usize)
     d.encoded_export = None;
     n
 }
+/// Isolated active-layer preview; unrelated layers never conceal transparency.
+/// # Safety
+/// `out` has width * height * 4 writable bytes; each dimension <= 1536.
+#[no_mangle]
+pub unsafe extern "C" fn vly_active_layer_preview(h:u64,out:*mut u8,width:usize,height:usize)->u64 {
+    clear_error();
+    if out.is_null() || width==0 || height==0 || width>1536 || height>1536 { return 0; }
+    let Ok(r)=registry().lock() else {return 0};
+    let Some(d)=r.docs.get(&h) else {return 0};
+    let bytes=unsafe {std::slice::from_raw_parts_mut(out,width*height*4)};
+    let source=&d.state.layers[d.state.active].pixels;
+    for y in 0..height { for x in 0..width {
+        let p=source.get(x*d.width/width,y*d.height/height);
+        bytes[(y*width+x)*4..(y*width+x)*4+4].copy_from_slice(&pixels::premultiplied_rgba(p));
+    }}
+    d.revision
+}
+
 /// Preview a completed, unapplied MI-GAN result, bounded to viewport pixels.
 /// # Safety
 /// `out` has width * height * 4 writable bytes; each dimension <= 1536.

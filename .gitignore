@@ -8,3 +8,5 @@ migration/flutter/assets/remove_ai/
 migration/flutter/native/*onnxruntime*
 
 __pycache__/
+
+migration/flutter/assets/background_ai/

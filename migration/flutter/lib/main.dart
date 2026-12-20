@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'editor/controller.dart';
 import 'editor/home.dart';
 import 'editor/workspace.dart';
+import 'editor/background_model.dart';
 import 'engine/worker.dart';
 
 Future<void> main(List<String> arguments) async {
@@ -17,6 +18,7 @@ Future<void> main(List<String> arguments) async {
   LicenseRegistry.addLicense(() async* {
     for (final entry in {
       'MI-GAN': 'MI-GAN-LICENSE.txt',
+      'BiRefNet': 'BiRefNet-LICENSE.txt',
       'ONNX Runtime': 'ONNX-Runtime-LICENSE.txt',
     }.entries) {
       yield LicenseEntryWithLineBreaks([
@@ -104,7 +106,23 @@ Future<void> main(List<String> arguments) async {
         'job': task['job'],
       });
       await engine.command({'op': 'undo', 'handle': handle});
+      final model=await BackgroundModel.install(engine,handle:handle);
+      final bg=await engine.command({'op':'ai_start','handle':handle,'task':'background','model':model,'runtime':'$folder/lib/libonnxruntime.so'});
+      final bgDeadline=DateTime.now().add(const Duration(seconds:150));
+      while(true) {
+        final status=await engine.command({'op':'ai_status','handle':handle,'job':bg['job']});
+        if(status['done']==true) {
+          if(status['error']!=null || status['ready']!=true) throw StateError('Quitar fondo empaquetado: $status');
+          break;
+        }
+        if(DateTime.now().isAfter(bgDeadline)) throw StateError('Quitar fondo no respondió');
+        await Future<void>.delayed(const Duration(milliseconds:100));
+      }
+      await engine.bytes('aiPreview',{'handle':handle,'width':32,'height':32});
+      await engine.command({'op':'ai_apply','handle':handle,'job':bg['job']});
+      await engine.command({'op':'undo','handle':handle});
       await engine.close();
+      stdout.writeln('VELYNTORA_BACKGROUND_OK');
       stdout.writeln('VELYNTORA_SMOKE_OK');
       exit(0);
     } catch (e) {

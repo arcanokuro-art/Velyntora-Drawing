@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'controller.dart';
+import 'background_model.dart';
 
 class AiStroke {
   AiStroke(this.size, Offset first) : points = [first];
@@ -22,7 +23,8 @@ class AiStroke {
 /// The modal retains only viewport images and vector mask strokes. Rust owns
 /// inference, cancellation and the unapplied result.
 class AiDialog extends StatefulWidget {
-  const AiDialog({super.key, required this.controller});
+  const AiDialog({super.key, required this.controller, this.background = false});
+  final bool background;
   final EditorController controller;
   @override
   State<AiDialog> createState() => _AiDialogState();
@@ -35,6 +37,8 @@ class _AiDialogState extends State<AiDialog> {
   bool busy = false, ready = false, closing = false;
   int? pointer;
   String? error;
+  double? installProgress;
+  bool showOriginal = false, comparing = false;
   int get handle => widget.controller.handle;
   int get width => widget.controller.width;
   int get height => widget.controller.height;
@@ -59,7 +63,7 @@ class _AiDialogState extends State<AiDialog> {
 
   Future<void> loadPreview(bool result) async {
     final bytes = await widget.controller.engine.bytes(
-      result ? 'aiPreview' : 'render',
+      result ? 'aiPreview' : widget.background ? 'activeLayerPreview' : 'render',
       {'handle': handle, 'width': previewWidth, 'height': previewHeight},
     );
     final completer = Completer<ui.Image>();
@@ -91,6 +95,11 @@ class _AiDialogState extends State<AiDialog> {
   }
 
   Future<String> installModel() async {
+    if (widget.background) {
+      return BackgroundModel.install(widget.controller.engine,handle:handle,
+        progress:(value) { if(mounted && !closing) setState(()=>installProgress=value); },
+        cancelled:()=>!mounted || closing);
+    }
     final root = await getApplicationSupportDirectory();
     final dir = Directory('${root.path}/ai');
     await dir.create(recursive: true);
@@ -128,7 +137,9 @@ class _AiDialogState extends State<AiDialog> {
         'model': model,
         'runtime': runtimePath(),
         'strokes': strokes.map((s) => s.toJson()).toList(),
+        if(widget.background) 'task':'background',
       });
+      if(mounted) setState(()=>installProgress=null);
       final job = response['job'];
       currentJob = job;
       while (mounted && !closing) {
@@ -159,7 +170,7 @@ class _AiDialogState extends State<AiDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = e.toString();
+          error = EditorController.readableError(e);
           busy = false;
         });
       }
@@ -183,7 +194,7 @@ class _AiDialogState extends State<AiDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = e.toString();
+          error = EditorController.readableError(e);
           closing = false;
         });
       }
@@ -205,7 +216,7 @@ class _AiDialogState extends State<AiDialog> {
   }
 
   void point(PointerEvent event, Size canvasSize, {bool first = false}) {
-    if (busy || ready || closing || image == null) return;
+    if (widget.background || busy || ready || closing || image == null) return;
     if (first) {
       if (strokes.length >= 4096 ||
           strokes.fold<int>(0, (n, s) => n + s.points.length) >= 65536) {
@@ -255,14 +266,16 @@ class _AiDialogState extends State<AiDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Eliminar con IA · MI-GAN',
-                style: TextStyle(fontSize: 20),
+              Text(
+                widget.background ? 'Quitar fondo · BiRefNet Lite' : 'Eliminar con IA · MI-GAN',
+                style: const TextStyle(fontSize: 20),
               ),
               const SizedBox(height: 8),
               Text(
                 ready
                     ? 'Revisa el resultado. Aplicar crea un único paso de Deshacer.'
+                    : widget.background
+                    ? 'Se quitará el fondo de toda la capa seleccionada. Las demás capas se conservan. Funciona sin Internet; la versión normal necesita bastante memoria y puede tardar. Puedes cancelar.'
                     : 'Pinta sobre la zona que quieres quitar de la capa activa. Conserva fondo alrededor. La selección limita la zona y se mantiene la transparencia. Funciona sin conexión.',
               ),
               Expanded(
@@ -302,7 +315,9 @@ class _AiDialogState extends State<AiDialog> {
                   },
                 ),
               ),
-              if (busy) const LinearProgressIndicator(),
+              if (busy) LinearProgressIndicator(value:installProgress),
+              if(busy && installProgress!=null) Text('Preparando modelo: ${(installProgress!*100).round()} %'),
+              if(busy && installProgress==null && widget.background) const Text('Separando el sujeto del fondo…'),
               if (error != null)
                 Text(error!, style: const TextStyle(color: Color(0xffffa09a))),
               Wrap(
@@ -310,6 +325,7 @@ class _AiDialogState extends State<AiDialog> {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  if (!widget.background) ...[
                   Text('Pincel: ${size.round()} px'),
                   SizedBox(
                     width: 170,
@@ -339,14 +355,25 @@ class _AiDialogState extends State<AiDialog> {
                           }),
                     child: const Text('Limpiar máscara'),
                   ),
+                  ],
+                  if(widget.background && ready) TextButton(
+                    onPressed:closing || comparing?null:() async {
+                      setState(()=>comparing=true);
+                      try {
+                        await loadPreview(showOriginal);
+                        if(mounted) setState(()=>showOriginal=!showOriginal);
+                      } catch(e) {
+                        if(mounted) setState(()=>error=EditorController.readableError(e));
+                      } finally { if(mounted) setState(()=>comparing=false); }
+                    },child:Text(showOriginal?'Ver resultado':'Ver original')),
                   TextButton(
                     onPressed: closing ? null : () => finish(false),
                     child: const Text('Cancelar'),
                   ),
                   if (!ready)
                     FilledButton(
-                      onPressed: busy || strokes.isEmpty ? null : generate,
-                      child: Text(busy ? 'Procesando…' : 'Generar resultado'),
+                      onPressed: busy || (!widget.background && strokes.isEmpty) ? null : generate,
+                      child: Text(busy ? 'Procesando…' : widget.background ? 'Quitar fondo' : 'Generar resultado'),
                     ),
                   if (ready)
                     FilledButton(
@@ -374,6 +401,11 @@ class AiPainter extends CustomPainter {
       Offset.zero & size,
       Paint()..color = const Color(0xff777777),
     );
+    for(double y=0;y<size.height;y+=16) {
+      for(double x=0;x<size.width;x+=16) {
+        canvas.drawRect(Rect.fromLTWH(x,y,16,16).intersect(Offset.zero & size),Paint()..color=((x/16).floor()+(y/16).floor()).isEven?const Color(0xffeeeeee):const Color(0xffcccccc));
+      }
+    }
     if (image != null) {
       canvas.drawImageRect(
         image!,

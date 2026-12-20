@@ -9,6 +9,9 @@ pub const LIMIT: u64 = if cfg!(any(target_os = "android", target_os = "ios")) {
 } else {
     1024 * MIB
 };
+// Only the opt-in FP32 background remover may reserve this larger workspace.
+// Normal editor operations retain LIMIT and only one inference job may run.
+pub const BIREFNET_LIMIT: u64 = 2 * 1024 * MIB;
 static BACKGROUND: AtomicU64 = AtomicU64::new(0);
 pub fn background() -> u64 {
     BACKGROUND.load(Ordering::Acquire)
@@ -23,9 +26,28 @@ pub fn within(resident: u64, additional: u64, limit: u64) -> Result<(), String> 
 pub struct Reservation(u64);
 impl Reservation {
     pub fn new(bytes: u64) -> Result<Self, String> {
+        Self::reserve(bytes,LIMIT)
+    }
+    pub fn birefnet(bytes: u64) -> Result<Self, String> {
+        if cfg!(target_pointer_width = "32") {
+            return Err("BiRefNet Lite normal requiere un sistema de 64 bits".into());
+        }
+        // Linux and Android expose available physical memory, including reclaimable cache.
+        if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
+            if let Some(kib) = info.lines().find_map(|line| {
+                line.strip_prefix("MemAvailable:").and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<u64>().ok())
+            }) {
+                if kib.saturating_mul(1024) < bytes.saturating_add(256*MIB) {
+                    return Err("No hay suficiente memoria disponible para BiRefNet Lite normal. Cierra otras aplicaciones o reduce el lienzo antes de intentarlo.".into());
+                }
+            }
+        }
+        Self::reserve(bytes,BIREFNET_LIMIT)
+    }
+    fn reserve(bytes:u64, limit:u64) -> Result<Self,String> {
         let mut old = background();
         loop {
-            within(old, bytes, LIMIT)?;
+            within(old, bytes, limit)?;
             match BACKGROUND.compare_exchange_weak(
                 old,
                 old + bytes,
@@ -59,7 +81,7 @@ pub fn operation(d: &Document, op: &str, v: &Value) -> u64 {
     match op {
         "info" | "pick" | "object_info" | "brush_catalogue" | "brush_configure" | "begin"
         | "end" | "cancel" | "close" | "discard_export" | "rasterize_object" | "ai_cancel"
-        | "ai_status" | "print_layout" | "configure_history" | "history_budget" => 0,
+        | "ai_status" | "ai_model_check" | "print_layout" | "configure_history" | "history_budget" => 0,
         "selection" if v["kind"] == "none" => 0,
         "curve" if v["action"] == "cancel" || v["action"] == "abort" => 0,
         "undo" | "redo" => {
@@ -110,6 +132,7 @@ pub fn operation(d: &Document, op: &str, v: &Value) -> u64 {
         "selection" if v["kind"] != "wand" => n.div_ceil(8) * 3 + 4 * MIB,
         "selection" | "bucket" => full + n * 16 + 4 * MIB,
         "advanced_effect" => full * 2 + n * 4 + (w as u64) * 201 * 32 + 4 * MIB,
+        "ai_start" if v["task"] == "background" => birefnet_workspace(d),
         "ai_start" => ai_workspace(d),
         "ai_apply" => 4 * MIB, // The result already belongs to the global accounting.
         "checkpoint" => d.state_resident_bytes() + 40 * MIB,
@@ -118,6 +141,10 @@ pub fn operation(d: &Document, op: &str, v: &Value) -> u64 {
         // Active-layer editing and its raster/object/selection intermediates.
         _ => full * 2 + n.div_ceil(8) * 3 + 8 * MIB,
     }
+}
+pub fn birefnet_workspace(d: &Document) -> u64 {
+    // FP32 weights, fixed 1024 input/intermediates, original RGB and result tiles.
+    1536 * MIB + (d.width*d.height*3) as u64 + tiled(d.width,d.height)
 }
 pub fn ai_workspace(d: &Document) -> u64 {
     tiled(d.width, d.height) + 256 * MIB

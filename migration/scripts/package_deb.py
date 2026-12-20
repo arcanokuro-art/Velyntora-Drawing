@@ -22,7 +22,7 @@ debian_version = f'0~rustflutter+{args.build_number}.{args.build_attempt}'
 bundle = args.bundle.resolve()
 output = args.output.resolve()
 icon = args.icon.resolve()
-for name in ('velyntora_drawing', 'lib/libvelyntora_engine.so', 'lib/libflutter_linux_gtk.so', 'lib/libapp.so', 'data/flutter_assets/NOTICES.Z', 'lib/libonnxruntime.so', 'data/flutter_assets/assets/remove_ai/migan_pipeline_v2.onnx'):
+for name in ('velyntora_drawing', 'lib/libvelyntora_engine.so', 'lib/libflutter_linux_gtk.so', 'lib/libapp.so', 'data/flutter_assets/NOTICES.Z', 'lib/libonnxruntime.so', 'data/flutter_assets/assets/remove_ai/migan_pipeline_v2.onnx', 'data/flutter_assets/assets/background_ai/manifest.json', 'data/flutter_assets/assets/background_ai/model.part026'):
     if not (bundle / name).is_file():
         parser.error(f'Incomplete Linux bundle: {name}')
 if not icon.is_file():
