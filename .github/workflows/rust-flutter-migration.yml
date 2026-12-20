@@ -65,6 +65,9 @@ jobs:
       - if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
       - run: python migration/scripts/build_native.py ${{ matrix.platform }}
+      - name: Verify platform memory admission API
+        if: matrix.platform != 'linux'
+        run: cargo test --locked --manifest-path migration/native/Cargo.toml --lib resources::tests::available_memory_uses_current_platform
       - working-directory: migration/flutter
         run: |
           flutter pub get

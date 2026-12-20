@@ -52,12 +52,12 @@ pub fn available_memory() -> Option<u64> {
     {
         extern "C" {
             fn mach_host_self()->u32;
-            fn host_page_size(host:u32,size:*mut u32)->i32;
+            fn host_page_size(host:u32,size:*mut usize)->i32;
             fn host_statistics64(host:u32,flavor:i32,info:*mut i32,count:*mut u32)->i32;
         }
         static HOST:std::sync::OnceLock<u32>=std::sync::OnceLock::new();
         let host=*HOST.get_or_init(||unsafe {mach_host_self()});
-        let mut page=0;let mut info=[0i32;256];let mut count=256;
+        let mut page=0usize;let mut info=[0i32;256];let mut count=256;
         if unsafe {host_page_size(host,&mut page)}!=0 || unsafe {host_statistics64(host,4,info.as_mut_ptr(),&mut count)}!=0 || count<4 { return None; }
         // HOST_VM_INFO64 begins with free, active, inactive, wired page counts.
         Some((info[0] as u32 as u64 + info[2] as u32 as u64).saturating_mul(page as u64))
@@ -193,6 +193,13 @@ pub fn ai_workspace(d: &Document) -> u64 {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn available_memory_uses_current_platform() {
+        let available=available_memory().expect("platform memory API must be available");
+        assert!(available>0 && available<u64::MAX/2);
+        // An impossible allocation is refused before creating a session.
+        assert!(birefnet_check(u64::MAX).is_err());
+    }
     #[test]
     fn rejects_before_allocation_without_integer_wrap() {
         assert!(within(u64::MAX, 1, LIMIT).is_err());
