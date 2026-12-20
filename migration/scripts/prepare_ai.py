@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch pinned offline inference assets at build time, never at app runtime."""
-import argparse, hashlib, pathlib, shutil, tarfile, urllib.request, zipfile, time, io, json
+import argparse, hashlib, pathlib, shutil, tarfile, urllib.request, zipfile, time, io
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'vendor/ai'
 MODEL = '6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b'
@@ -35,17 +35,6 @@ def prepare(target):
  assets=ROOT/'flutter/assets/remove_ai';assets.mkdir(parents=True,exist_ok=True)
  model=fetch('migan_pipeline_v2.onnx','https://huggingface.co/andraniksargsyan/migan/resolve/1538c135034b8cfe7a8472f34d09c8a5a45b17a7/migan_pipeline_v2.onnx',MODEL)
  copy(model,assets/model.name)
- background=fetch('birefnet-lite-fp32.onnx',
-  'https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model.onnx',
-  '5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333')
- # Small asset chunks avoid allocating a 224 MB Dart buffer during extraction.
- parts=ROOT/'flutter/assets/background_ai';parts.mkdir(parents=True,exist_ok=True)
- names=[]
- with background.open('rb') as stream:
-  while chunk:=stream.read(8*1024*1024):
-   name=f'model.part{len(names):03d}';(parts/name).write_bytes(chunk);names.append(name)
- (parts/'manifest.json').write_text(json.dumps({'bytes':224005088,'parts':names,'model':'BiRefNet Lite FP32'}))
- copy(ROOT/'licenses/BiRefNet-LICENSE.txt',assets/'BiRefNet-LICENSE.txt')
  copy(ROOT.parent/'engine/tools/remove_ai/assets/remove_ai/MI-GAN-LICENSE.txt',assets/'MI-GAN-LICENSE.txt')
  license_file=fetch('ONNX-Runtime-LICENSE.txt','https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/LICENSE','2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c')
  copy(license_file,assets/'ONNX-Runtime-LICENSE.txt')

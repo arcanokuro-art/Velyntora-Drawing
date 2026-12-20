@@ -116,8 +116,6 @@ void _entry(SendPort reply) {
                 full: args['full'] == true,
               ),
             ]);
-          case 'activeLayerPreview':
-            result=TransferableTypedData.fromList([engine.activeLayerPreview(args['handle'] as int,args['width'] as int,args['height'] as int)]);
           case 'aiPreview':
             result = TransferableTypedData.fromList([
               engine.aiPreview(

@@ -29,7 +29,6 @@ flutter:
     - assets/velyntora_logo.webp
     - assets/start_drawing.webp
     - assets/remove_ai/
-    - assets/background_ai/
 
 flutter_launcher_icons:
   image_path: assets/icon.png

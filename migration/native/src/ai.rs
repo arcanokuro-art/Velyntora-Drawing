@@ -1,4 +1,4 @@
-//! Offline MI-GAN and background removal. Inference owns COW snapshots, never a live document pointer.
+//! Offline MI-GAN. Inference owns COW snapshots, never a live document pointer.
 use crate::{
     document::Document,
     pixels::{composite, premultiplied_rgba, Pixels},
@@ -31,7 +31,6 @@ struct Job {
     done: bool,
     error: Option<String>,
     result: Option<Pixels>,
-    background: bool,
 }
 fn jobs() -> &'static Mutex<Option<Job>> {
     static J: OnceLock<Mutex<Option<Job>>> = OnceLock::new();
@@ -175,23 +174,9 @@ pub fn start(handle: u64, d: &Document, v: &Value) -> Result<u64, String> {
     if slot.as_ref().is_some_and(|j| !j.done) {
         return Err("Espera a que termine de liberarse la tarea anterior".into());
     }
-    let background = v["task"] == "background";
-    let (m,bounds) = if background {
-        if !d.state.layers[d.state.active].visible {
-            return Err("Muestra la capa seleccionada antes de quitar su fondo".into());
-        }
-        if d.state.layers[d.state.active].pixels.transparent() {
-            return Err("La capa está vacía. Abre o selecciona una imagen".into());
-        }
-        (None,[0,0,d.width,d.height])
-    } else {
-        let m = mask(d,&v["strokes"])?;
-        let bounds = region(&m)?;
-        (Some(m),bounds)
-    };
-    let reservation = if background {
-        crate::resources::Reservation::birefnet(crate::resources::birefnet_workspace(d))?
-    } else { crate::resources::Reservation::new(crate::resources::ai_workspace(d))? };
+    let m = mask(d, &v["strokes"])?;
+    let bounds = region(&m)?;
+    let reservation = crate::resources::Reservation::new(crate::resources::ai_workspace(d))?;
     let source = d.state.layers[d.state.active].pixels.clone();
     let model = v["model"].as_str().ok_or("Falta modelo MI-GAN")?.to_owned();
     let lib = v["runtime"].as_str().unwrap_or("").to_owned();
@@ -210,17 +195,15 @@ pub fn start(handle: u64, d: &Document, v: &Value) -> Result<u64, String> {
         done: false,
         error: None,
         result: None,
-        background,
     });
     let spawned = std::thread::Builder::new()
-        .name("velyntora-ai".into())
+        .name("velyntora-migan".into())
         .spawn(move || {
             let _reservation = reservation;
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                infer(id, source, m, bounds, &model, &lib, &cancel, background)
+                infer(id, source, m, bounds, &model, &lib, &cancel)
             }))
             .unwrap_or_else(|_| Err("El motor de IA interrumpió la tarea".into()));
-            drop(_reservation);
             if let Ok(mut slot) = jobs().lock() {
                 if let Some(j) = slot.as_mut().filter(|j| j.id == id) {
                     j.done = true;
@@ -243,15 +226,13 @@ pub fn start(handle: u64, d: &Document, v: &Value) -> Result<u64, String> {
 fn infer(
     id: u64,
     source: Pixels,
-    m: Option<Selection>,
+    m: Selection,
     b: [usize; 4],
     model: &str,
     lib: &str,
     cancel: &AtomicBool,
-    background: bool,
 ) -> Result<Pixels, String> {
-    if background { crate::background::check_model(Path::new(model))?; }
-    else { check_model(Path::new(model))?; }
+    check_model(Path::new(model))?;
     if cancel.load(Ordering::Relaxed) {
         return Err("Cancelado".into());
     }
@@ -266,9 +247,8 @@ fn infer(
                 .build()])
         })
         .and_then(|s| s.with_config_entry("session.intra_op.allow_spinning", "0"))
-        .and_then(|s| s.with_config_entry("session.disable_prepacking", if background {"1"} else {"0"}))
         .and_then(|s| s.commit_from_file(model))
-        .map_err(|e| format!("{}: {e}",if background {"BiRefNet Lite"} else {"MI-GAN"}))?;
+        .map_err(|e| format!("MI-GAN: {e}"))?;
     let run = Arc::new(RunOptions::new().map_err(|e| e.to_string())?);
     {
         let mut slot = jobs().lock().map_err(|_| "IA no disponible")?;
@@ -281,8 +261,6 @@ fn infer(
     if cancel.load(Ordering::Relaxed) {
         return Err("Cancelado".into());
     }
-    if background { return crate::background::infer(&mut session,source,cancel,&run); }
-    let m = m.ok_or("Falta máscara MI-GAN")?;
     let w = b[2] - b[0];
     let h = b[3] - b[1];
     let n = w * h;
@@ -379,7 +357,7 @@ pub fn apply(handle: u64, id: u64, d: &mut Document) -> Result<(), String> {
         .filter(|j| j.id == id && j.handle == handle)
         .ok_or("Tarea de IA no disponible")?;
     if !same(j, d) {
-        return Err("El documento cambió. Genera de nuevo el resultado.".into());
+        return Err("El documento cambió. Vuelve a marcar la zona.".into());
     }
     let pixels = j
         .result
@@ -405,10 +383,6 @@ pub fn preview(handle: u64, d: &Document, out: &mut [u8], w: usize, h: usize) ->
         for x in 0..w {
             let xx = x * d.width / w;
             let yy = y * d.height / h;
-            if j.background {
-                out[(y*w+x)*4..(y*w+x)*4+4].copy_from_slice(&premultiplied_rgba(p.get(xx,yy)));
-                continue;
-            }
             let mut pixel = 0;
             for (i, l) in d.state.layers.iter().enumerate() {
                 if l.visible {
