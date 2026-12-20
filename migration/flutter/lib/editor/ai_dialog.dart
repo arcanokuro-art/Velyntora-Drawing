@@ -128,6 +128,10 @@ class _AiDialogState extends State<AiDialog> {
       pointer = null;
     });
     try {
+      if(widget.background) {
+        await widget.controller.engine.command({'op':'ai_preflight','handle':handle});
+        if(!mounted || closing) return;
+      }
       final model = await installModel();
       if (!mounted || closing) return;
       final c = widget.controller;
@@ -275,7 +279,7 @@ class _AiDialogState extends State<AiDialog> {
                 ready
                     ? 'Revisa el resultado. Aplicar crea un único paso de Deshacer.'
                     : widget.background
-                    ? 'Se quitará el fondo de toda la capa seleccionada. Las demás capas se conservan. Funciona sin Internet; la versión normal necesita bastante memoria y puede tardar. Puedes cancelar.'
+                    ? 'Se quitará el fondo de toda la capa seleccionada. Las demás capas se conservan. Funciona sin Internet; la versión normal usa aproximadamente 6 GB de RAM al procesar y puede tardar. Puedes cancelar.'
                     : 'Pinta sobre la zona que quieres quitar de la capa activa. Conserva fondo alrededor. La selección limita la zona y se mantiene la transparencia. Funciona sin conexión.',
               ),
               Expanded(
@@ -319,7 +323,7 @@ class _AiDialogState extends State<AiDialog> {
               if(busy && installProgress!=null) Text('Preparando modelo: ${(installProgress!*100).round()} %'),
               if(busy && installProgress==null && widget.background) const Text('Separando el sujeto del fondo…'),
               if (error != null)
-                Text(error!, style: const TextStyle(color: Color(0xffffa09a))),
+                Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,

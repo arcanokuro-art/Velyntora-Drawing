@@ -131,7 +131,7 @@ fn call(v: Value) -> Result<Value, String> {
     }
     let estimate = resources::operation(r.docs.get(&h).ok_or("Documento cerrado")?, op, &v);
     if estimate > 0 {
-        if op == "ai_start" && v["task"] == "background" {
+        if op == "ai_preflight" || (op == "ai_start" && v["task"] == "background") {
             resources::within(r.resident_bytes(),estimate,resources::BIREFNET_LIMIT)?;
         } else { r.admit(estimate)?; }
     }
@@ -152,6 +152,7 @@ fn call(v: Value) -> Result<Value, String> {
             }
             return Ok(json!({"width":w,"height":h,"pixels":pixels,"revision":d.revision}));
         }
+        "ai_preflight" => { resources::birefnet_check(resources::birefnet_workspace(d))?; return Ok(json!({"ready":true})); },
         "ai_model_check" => return Ok(json!({"valid":background::check_model(std::path::Path::new(v["model"].as_str().unwrap_or(""))).is_ok()})),
         "ai_start" => return Ok(json!({"job":ai::start(h,d,&v)?})),
         "ai_status" => return ai::status(h, v["job"].as_u64().ok_or("Falta tarea")?),

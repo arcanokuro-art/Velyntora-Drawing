@@ -73,7 +73,7 @@ jobs:
         if: matrix.platform == 'linux'
         shell: bash
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a migration/flutter/build/linux/x64/release/bundle/velyntora_drawing --smoke-test | tee smoke.log
+          LIBGL_ALWAYS_SOFTWARE=1 /usr/bin/time -v timeout 180s xvfb-run -a migration/flutter/build/linux/x64/release/bundle/velyntora_drawing --smoke-test | tee smoke.log
           grep -q VELYNTORA_SMOKE_OK smoke.log
       - if: matrix.platform == 'macos'
         shell: bash
