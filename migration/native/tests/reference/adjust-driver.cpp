@@ -1,0 +1,2 @@
+int main(){using namespace velyntora;tiles::LayerPixels p;for(int i=0;i<256;i++)p.push_back((std::uint32_t(100+i%156)<<24)|(std::uint32_t(i)<<16)|(std::uint32_t((i*7)%256)<<8)|std::uint32_t(255-i));
+std::vector<tiles::LayerPixels> cases={basicColor(p,0),basicColor(p,1),basicColor(p,2),brightnessContrast(p,31,-17),hueSaturation(p,-123,154,-21),posterizeRgb(p,{7,7,7}),applyLevels(p,{{{12,240,132,5,247},{12,240,132,5,247},{12,240,132,5,247}}}),autoLevels(p,17,nullptr)};for(auto& c:cases)for(auto n:c)for(int s=0;s<32;s+=8)std::putchar((n>>s)&255);}

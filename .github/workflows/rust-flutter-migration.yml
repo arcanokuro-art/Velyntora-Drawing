@@ -1,0 +1,190 @@
+name: Drawing Rust Flutter migration
+on:
+  push:
+    branches: [codex/rust-flutter-migration]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: drawing-rust-flutter
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: python3 migration/scripts/prepare_ai.py linux
+      - run: cargo test --locked --manifest-path migration/native/Cargo.toml
+        env:
+          VELYNTORA_MIGAN_MODEL: ${{ github.workspace }}/migration/flutter/assets/remove_ai/migan_pipeline_v2.onnx
+          VELYNTORA_ORT: ${{ github.workspace }}/migration/flutter/native/libonnxruntime.so
+      - run: cargo build --release --locked --manifest-path migration/native/Cargo.toml
+      - working-directory: migration/flutter
+        run: |
+          flutter pub get
+          flutter analyze
+          VELYNTORA_ENGINE="$GITHUB_WORKSPACE/migration/native/target/release/libvelyntora_engine.so" flutter test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-dependency-lock
+          path: migration/flutter/pubspec.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tablet-workspace-review
+          path: migration/flutter/build/review/tablet-workspace.png
+  desktop:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - if: matrix.platform == 'windows'
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
+      - run: python migration/scripts/build_native.py ${{ matrix.platform }}
+      - working-directory: migration/flutter
+        run: |
+          flutter pub get
+          flutter build ${{ matrix.platform }} --release --build-name=0.0.0 --build-number=${{ github.run_number }}
+      - name: Boot the packaged Linux app and exercise Rust
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 45s xvfb-run -a migration/flutter/build/linux/x64/release/bundle/velyntora_drawing --smoke-test | tee smoke.log
+          grep -q VELYNTORA_SMOKE_OK smoke.log
+      - if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          app=$(find migration/flutter/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
+          cp migration/flutter/native/*.dylib "$app/Contents/Frameworks/"
+          codesign --force --deep --sign - "$app"
+          python3 migration/scripts/check_apple_ffi.py "$app" macos
+      - name: Package Linux portable
+        if: matrix.platform == 'linux'
+        run: |
+          mkdir -p dist
+          tar -C migration/flutter/build/linux/x64/release/bundle -czf dist/Velyntora-Drawing-Pruebas-Linux.tar.gz .
+          python3 migration/scripts/package_deb.py --bundle migration/flutter/build/linux/x64/release/bundle --output dist/Velyntora-Drawing-Pruebas_amd64.deb --icon migration/flutter/assets/icon.png
+      - name: Package Windows portable
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist
+          Compress-Archive -Path migration/flutter/build/windows/x64/runner/Release/* -DestinationPath dist/Velyntora-Drawing-Pruebas-Windows.zip
+      - name: Package macOS app
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          mkdir -p dist
+          app=$(find migration/flutter/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
+          ditto -c -k --keepParent "$app" dist/Velyntora-Drawing-Pruebas-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velyntora-Drawing-pruebas-${{ matrix.platform }}
+          path: dist/*
+
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358' 'platforms;android-36'
+          cargo install cargo-ndk --locked
+      - run: python migration/scripts/build_native.py android
+        env:
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+      - name: Compile signed standalone test APK
+        env:
+          DRAWING_ANDROID_KEYSTORE_BASE64: ${{ secrets.DRAWING_ANDROID_KEYSTORE_BASE64 }}
+          DRAWING_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.DRAWING_ANDROID_KEYSTORE_PASSWORD }}
+          DRAWING_ANDROID_CERT_SHA256: ${{ vars.DRAWING_ANDROID_CERT_SHA256 }}
+        working-directory: migration/flutter
+        shell: bash
+        run: |
+          umask 077
+          export VELYNTORA_KEYSTORE="$RUNNER_TEMP/drawing-migration.p12"
+          trap 'rm -f "$VELYNTORA_KEYSTORE"' EXIT
+          printf '%s' "$DRAWING_ANDROID_KEYSTORE_BASE64" | base64 -d > "$VELYNTORA_KEYSTORE"
+          fingerprint=$(keytool -exportcert -keystore "$VELYNTORA_KEYSTORE" -storetype PKCS12 -alias drawing -storepass:env DRAWING_ANDROID_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          expected=$(printf '%s' "$DRAWING_ANDROID_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$fingerprint" == "$expected" ]]
+          flutter pub get
+          flutter build apk --release --build-name=0.0.0 --build-number=${{ github.run_number }}
+      - run: |
+          mkdir -p dist
+          cp migration/flutter/build/app/outputs/flutter-apk/app-release.apk dist/Velyntora-Drawing-Pruebas.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velyntora-Drawing-pruebas-android
+          path: dist/*
+  apple-mobile:
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: python3 migration/scripts/build_native.py ios-simulator
+      - working-directory: migration/flutter
+        run: |
+          flutter pub get
+          flutter build ios --simulator --no-codesign --build-name=0.0.0 --build-number=${{ github.run_number }}
+      - run: |
+          mkdir -p dist
+          app=$(find migration/flutter/build/ios/iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
+          python3 migration/scripts/check_apple_ffi.py "$app" ios-simulator
+          ditto -c -k --keepParent "$app" dist/Velyntora-Drawing-Pruebas-iOS-Simulador.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velyntora-Drawing-pruebas-ios-simulator
+          path: dist/*
+  publish-tests:
+    needs: [desktop, android, apple-mobile]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Velyntora-Drawing-pruebas-*
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view rust-flutter-preview >/dev/null 2>&1 || gh release create rust-flutter-preview --prerelease --target "${{ github.sha }}" --title "Velyntora Drawing · Pruebas Rust + Flutter" --notes "Editor de migración en desarrollo. No es la versión oficial ni tiene número público de versión. Conserva Reynosa instalada; el APK de pruebas usa otra identidad. iOS: el archivo es para simulador, no para un iPhone físico. Consulta migration/README.md para funciones migradas y pendientes."
+          gh release upload rust-flutter-preview dist/* --clobber

@@ -1,0 +1,45 @@
+name: velyntora_drawing
+description: Editor multiplataforma de Velyntora Drawing.
+publish_to: none
+# No public version for experiments. Stores require internal build metadata.
+environment:
+  sdk: ^3.14.3
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  ffi: ^2.1.4
+  file_picker: ^13.6.1
+  path_provider: ^2.1.6
+  printing: ^5.15.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto.ttf
+  assets:
+    - assets/fonts/OFL.txt
+    - assets/icon.png
+    - assets/velyntora_logo.webp
+    - assets/start_drawing.webp
+    - assets/remove_ai/
+
+flutter_launcher_icons:
+  image_path: assets/icon.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  adaptive_icon_background: '#000000'
+  adaptive_icon_foreground: assets/icon.png
+  adaptive_icon_foreground_inset: 9
+  windows:
+    generate: true
+    icon_size: 256
+  macos:
+    generate: true
